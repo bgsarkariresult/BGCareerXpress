@@ -11,7 +11,7 @@ on:
         required: true
         type: string
       pdf_path:
-        description: "Uploaded PDF path, e.g. books/123-book.pdf"
+        description: "PDF का पूरा नाम लिखें या सूची में उसका नंबर दें (1, 2, 3...)"
         required: true
         type: string
       topic:
@@ -38,15 +38,35 @@ jobs:
           import json, os, pathlib, re
           name = os.environ["BOOK_NAME"].strip()
           description = os.environ["BOOK_DESCRIPTION"].strip()
-          pdf_path = pathlib.PurePosixPath(os.environ["PDF_PATH"].strip())
+          pdf_input = os.environ["PDF_PATH"].strip()
           topic = os.environ["BOOK_TOPIC"].strip() or "General"
           if not name or not description:
               raise SystemExit("Book Name and Description are required.")
-          if pdf_path.suffix.lower() != ".pdf" or not str(pdf_path).startswith("books/") or ".." in pdf_path.parts:
-              raise SystemExit("PDF path must point to a .pdf file inside books/.")
-          actual = pathlib.Path(str(pdf_path))
-          if not actual.is_file():
-              raise SystemExit(f"PDF not found: {actual}")
+          books_dir = pathlib.Path("books")
+          candidates = sorted(p for p in books_dir.rglob("*.pdf") if p.is_file() and "catalog" not in p.parts)
+          if not candidates:
+              raise SystemExit("books/ folder में कोई PDF नहीं मिली। पहले PDF upload करें।")
+          selected = None
+          if pdf_input.isdigit():
+              index = int(pdf_input)
+              if 1 <= index <= len(candidates):
+                  selected = candidates[index - 1]
+          else:
+              raw = pathlib.PurePosixPath(pdf_input)
+              if raw.suffix.lower() == ".pdf" and str(raw).startswith("books/") and ".." not in raw.parts:
+                  direct = pathlib.Path(str(raw))
+                  if direct.is_file():
+                      selected = direct
+              if selected is None:
+                  matches = [p for p in candidates if p.name == pathlib.PurePosixPath(pdf_input).name]
+                  if len(matches) == 1:
+                      selected = matches[0]
+                  elif len(matches) > 1:
+                      raise SystemExit("एक ही नाम की कई PDF मिलीं। पूरा books/... path दें।")
+          if selected is None:
+              listing = "\\n".join(f"{i}. {p.as_posix()}" for i, p in enumerate(candidates, 1))
+              raise SystemExit("PDF नहीं मिली। उपलब्ध PDFs:\\n" + listing)
+          pdf_path = selected.as_posix()
           slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:70] or "book"
           out = pathlib.Path("books/catalog")
           out.mkdir(parents=True, exist_ok=True)
@@ -57,7 +77,7 @@ jobs:
           target.write_text(json.dumps({
               "book_name": name,
               "description": description,
-              "pdf_path": str(pdf_path),
+              "pdf_path": pdf_path,
               "topic": topic
           }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           print(f"Created {target}")
