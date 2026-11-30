@@ -47,7 +47,7 @@ PDF किताब -> प्रश्न (4 विकल्प) -> टाइम
 
 ## Automatic PDF to Video (नया)
 
-अब `books/` में नई PDF जोड़ते ही `BG Career Xpress — Auto PDF to Video` workflow अपने-आप चलेगा। PDF का नाम अपने-आप `jobs/` और `books/catalog/` में दर्ज होगा; PDF pages की संख्या workflow खुद पढ़ेगा, प्रश्न निकालेगा, वीडियो बनाएगा और Telegram पर शुरुआत, page-wise extraction, प्रश्नों का सारांश, हर तैयार Part और upload की जानकारी भेजेगा। कोई Actions input भरने की जरूरत नहीं है। YouTube के तीनों Secrets मौजूद होने पर upload भी अपने-आप होगा; नहीं तो MP4 Actions के Artifacts में मिलेगा।
+अब `books/` में नई PDF जोड़ते ही `BG Career Xpress — Auto PDF to Video` workflow अपने-आप चलेगा। PDF का नाम अपने-आप `jobs/` और `books/catalog/` में दर्ज होगा; PDF pages की संख्या workflow खुद पढ़ेगा, प्रश्न निकालेगा, वीडियो बनाएगा और Telegram पर मुख्य milestones, प्रश्नों का सारांश, तैयार Parts और upload की जानकारी भेजेगा; हर पेज का अलग Telegram संदेश नहीं भेजेगा। कोई Actions input भरने की जरूरत नहीं है। YouTube के तीनों Secrets मौजूद होने पर upload भी अपने-आप होगा; नहीं तो MP4 Actions के Artifacts में मिलेगा।
 
 Manual scan के लिए Actions → `BG Career Xpress — Auto PDF to Video` → Run workflow दबाएँ; यह `books/` की सभी PDF देखेगा।
 
