@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Automatically turn newly added books/*.pdf files into quiz videos."""
+import hashlib, json, os, re, subprocess, sys, unicodedata
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent))
+from common import ROOT, load_config, save_json
+from notify import send
+
+def sh(args):
+    print("$", " ".join(map(str, args)), flush=True)
+    p = subprocess.run(args, cwd=ROOT, text=True, capture_output=True)
+    if p.stdout: print(p.stdout, end="", flush=True)
+    if p.returncode:
+        if p.stderr: print(p.stderr[-5000:], file=sys.stderr, flush=True)
+        raise RuntimeError(f"Command failed ({p.returncode}): {' '.join(map(str, args))}")
+    return p.stdout
+
+def slug_for(path):
+    stem = unicodedata.normalize("NFKD", path.stem).encode("ascii", "ignore").decode().lower()
+    slug = re.sub(r"[^a-z0-9]+", "_", stem).strip("_")[:55]
+    return slug or ("book_" + hashlib.sha1(path.as_posix().encode()).hexdigest()[:10])
+
+def changed_pdfs():
+    if os.environ.get("GITHUB_EVENT_NAME") != "push":
+        return sorted(p for p in (ROOT / "books").rglob("*") if p.is_file() and p.suffix.lower() == ".pdf" and "catalog" not in p.parts)
+    before, after = os.environ.get("GITHUB_EVENT_BEFORE", ""), os.environ.get("GITHUB_SHA", "")
+    if before and set(before) != {"0"}:
+        names = sh(["git", "diff", "--name-only", before, after, "--", "books"]).splitlines()
+    else:
+        names = sh(["git", "ls-tree", "-r", "--name-only", after, "books"]).splitlines()
+    return sorted({ROOT / n for n in names if n.lower().endswith(".pdf") and (ROOT / n).is_file() and "catalog" not in n})
+
+def page_count(pdf):
+    out = sh(["pdfinfo", str(pdf)])
+    m = re.search(r"^Pages:\s+(\d+)", out, re.M)
+    if not m: raise RuntimeError("PDF की कुल pages संख्या नहीं पढ़ पाए।")
+    return int(m.group(1))
+
+def main():
+    cfg = load_config()
+    pdfs = changed_pdfs()
+    if not pdfs:
+        send("ℹ️ BG Career Xpress: books/ में कोई नई PDF नहीं मिली।")
+        return
+    send(f"📚 BG Career Xpress: {len(pdfs)} PDF मिलीं। Automatic processing शुरू।")
+    jobs_dir, catalog_dir = ROOT / "jobs", ROOT / "books" / "catalog"
+    jobs_dir.mkdir(exist_ok=True); catalog_dir.mkdir(parents=True, exist_ok=True)
+    used = set()
+    for pdf in pdfs:
+        rel = pdf.relative_to(ROOT).as_posix()
+        slug = slug_for(pdf)
+        if slug in used: slug += "_" + hashlib.sha1(rel.encode()).hexdigest()[:6]
+        used.add(slug)
+        try:
+            pages = page_count(pdf)
+            if pages < 1: raise RuntimeError("PDF में कोई page नहीं है।")
+            title = pdf.stem.strip() or "Practice Set"
+            job = {"name":slug,"pdf":rel,"question_pages":f"1-{pages}","first_question":1,"count":0,
+                   "title_prefix":title,"topic":title,"tags":["BG Career Xpress","Hindi Quiz","Practice Set"]}
+            save_json(jobs_dir / f"{slug}.json", job)
+            save_json(catalog_dir / f"{slug}.json", {"book_name":title,"description":"Automatically registered from the PDF filename.","pdf_path":rel,"topic":title})
+            send(f"📖 PDF मिली: {pdf.name}\n🆔 Auto Job: {slug}\n📄 कुल Pages: {pages}\n🎙 Voice: {cfg.get('voice')}\n⏱ Part Length: {cfg.get('video_minutes')} मिनट\n🔒 Privacy: {cfg.get('privacy')}\nप्रश्न निकालना शुरू।")
+            sh([sys.executable,"scripts/extract.py",f"jobs/{slug}.json"])
+            qfile = ROOT / "data" / slug / "questions.json"
+            if not qfile.is_file(): raise RuntimeError("questions.json नहीं बनी।")
+            questions = json.loads(qfile.read_text(encoding="utf-8"))
+            if not questions: raise RuntimeError("PDF से कोई प्रश्न नहीं निकला। PDF में प्रश्नों का layout जाँचें।")
+            no_answer = sum(1 for q in questions if q.get("ans") is None)
+            send(f"✅ Extraction पूरा: {pdf.name}\n📝 प्रश्न: {len(questions)}\n❔ बिना उत्तर: {no_answer}\nअब वीडियो बनना शुरू होगा।")
+            sh([sys.executable,"scripts/render.py",slug,"--minutes",str(cfg.get("video_minutes",60))])
+            videos = sorted((ROOT / "out" / slug).glob("part*.mp4"))
+            if not videos: raise RuntimeError("वीडियो की MP4 फाइल नहीं बनी।")
+            total_mb = sum(v.stat().st_size for v in videos)/(1024*1024)
+            send(f"🎬 वीडियो तैयार: {pdf.name}\n📦 Parts: {len(videos)}\n💾 Size: {total_mb:.1f} MB\n🎙 Voice: {cfg.get('voice')}\nActions के Artifacts में MP4 और review.html मिलेंगे।")
+            if all(os.environ.get(k) for k in ("YT_CLIENT_ID","YT_CLIENT_SECRET","YT_REFRESH_TOKEN")):
+                sh([sys.executable,"scripts/upload.py",slug])
+            else:
+                send("ℹ️ YouTube upload नहीं किया: YT_CLIENT_ID / YT_CLIENT_SECRET / YT_REFRESH_TOKEN Secrets उपलब्ध नहीं हैं। वीडियो Artifact में है।")
+        except Exception as exc:
+            send(f"❌ BG Career Xpress processing failed\n📄 PDF: {pdf.name}\n⚠️ Error: {str(exc)[:1200]}\nRun: {os.environ.get('GITHUB_SERVER_URL','https://github.com')}/{os.environ.get('GITHUB_REPOSITORY','bgsarkariresult/BGCareerXpress')}/actions/runs/{os.environ.get('GITHUB_RUN_ID','')}")
+            raise
+    send(f"🏁 BG Career Xpress: {len(pdfs)} PDF की automatic processing पूरी हुई।")
+
+if __name__ == "__main__":
+    main()
