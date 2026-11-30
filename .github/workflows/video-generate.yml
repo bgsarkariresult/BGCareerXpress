@@ -230,6 +230,7 @@ jobs:
           name: bg-career-xpress-${{ github.run_number }}
           path: |
             data/
+            jobs/
             out/
             job-name.txt
           if-no-files-found: warn
