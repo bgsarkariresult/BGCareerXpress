@@ -1,0 +1,17 @@
+{
+  "channel": "BG Career Xpress",
+  "voice": "hi-IN-MadhurNeural",
+  "voice_rate": "+0%",
+  "font": "'Noto Sans Devanagari','Noto Sans','FreeSans',sans-serif",
+  "video_minutes": 60,
+  "countdown_seconds": 5,
+  "min_question_seconds": 6,
+  "image_question_seconds": 14,
+  "image_read_aloud": true,
+  "ocr_dpi": 250,
+  "conf_threshold": 80,
+  "privacy": "private",
+  "playlist_id": "",
+  "telegram": true,
+  "outro_text": "वीडियो पसंद आया हो तो लाइक करें, चैनल को सब्सक्राइब करें और अगले वीडियो में फिर मिलेंगे।"
+}
