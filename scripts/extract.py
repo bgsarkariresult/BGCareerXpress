@@ -109,7 +109,7 @@ def parse_block(texts):
     """MPESB report: option labels may appear after English text or before it."""
     body = list(texts)
     if body:
-        body[0] = re.sub(r"^\s*Q\s*\.?\s*No\s*[:.]?\s*\d{1,3}\s*", "", body[0], flags=re.I)
+        body[0] = re.sub(r"^\s*Q\s*\.?\s*No\s*[:.]?\s*[0-9lIO|]{1,3}\s*", "", body[0], flags=re.I)
         body[0] = re.sub(r"^\s*\d{1,3}\s*[.।,)]?\s*", "", body[0])
     explanation, ans = "", None
     for i, t in enumerate(body):
@@ -248,7 +248,7 @@ def main():
     expected = job.get("first_question", 1)
     questions = []
 
-    def finish(block, colimg, y_top, y_bot, n):
+    def finish(block, colimg, y_top, y_bot, n, source_n):
         texts = [l["text"] for l in block]
         confs = [c for l in block for c in l["confs"]]
         d = parse_block(texts)
@@ -262,33 +262,31 @@ def main():
             crop = crop.crop((max(0, xs.min() - pad), max(0, ys.min() - pad),
                               min(crop.width, xs.max() + pad), min(crop.height, ys.max() + pad)))
         crop.save(out / rel)
-        d.update(n=n, conf=conf, img=rel)
+        d.update(n=n, source_n=source_n, conf=conf, img=rel)
         questions.append(d)
 
+    next_global_n = 1
     for pno, ppath in pages.items():
         im = Image.open(ppath).convert("RGB")
-        # MPESB 2024 report is single-column; do not split the page at its centre.
+        # MPESB reports are single-column. The 791-page file contains multiple
+        # paper/shift sections, so Q.No restarts are valid and must not be skipped.
         col = im
         lines = ocr_lines(col, work / "tmp_col.png")
         starts = []
         for i, line in enumerate(lines):
-            n = q_number(line)
-            if n is None:
+            source_n = q_number(line)
+            if source_n is None:
                 continue
-            if n == -1:
-                starts.append((i, expected))
-                expected += 1
-            elif n >= expected:
-                if n > expected:
-                    print(f"⚠️ प्रश्न संख्या gap: अपेक्षित {expected}, मिला {n}", flush=True)
-                starts.append((i, n))
-                expected = n + 1
-        for k, (i, n) in enumerate(starts):
+            if source_n == -1:
+                source_n = None
+            starts.append((i, next_global_n, source_n))
+            next_global_n += 1
+        for k, (i, n, source_n) in enumerate(starts):
             j = starts[k + 1][0] if k + 1 < len(starts) else len(lines)
             block = lines[i:j]
             y_top = lines[i]["y"]
             y_bot = lines[j]["y"] - 4 if j < len(lines) else col.height
-            finish(block, col, y_top, y_bot, n)
+            finish(block, col, y_top, y_bot, n, source_n)
         print(f"पेज {pno}/{len(pages)}: इस पेज पर {len(starts)} प्रश्न, कुल {len(questions)}", flush=True)
 
     # उत्तर-कुंजी
