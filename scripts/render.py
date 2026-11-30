@@ -245,7 +245,6 @@ def main():
     if args.minutes:
         cfg["video_minutes"] = args.minutes
     print(f"हर वीडियो की लंबाई: लगभग {cfg['video_minutes']} मिनट", flush=True)
-    send("🎬 " + job["name"] + ": वीडियो Rendering शुरू। लक्ष्य " + str(cfg["video_minutes"]) + " मिनट प्रति Part। Voice: " + cfg["voice"])
     name = job["name"]
     cfg["_name"], cfg["_title"] = name, job.get("title_prefix", name)
     qs = load_json(ROOT / "data" / name / "questions.json")
@@ -376,7 +375,6 @@ def main():
         meta.append(dict(part=k, file=str(mp4), title=title[:100], description=desc, tags=job.get("tags", []),
                          thumbnail=str(thumb) if thumb else None, duration=round(duration(mp4)), first=a, last=b))
         print(f"✅ {mp4.name}: {mmss(meta[-1]['duration'])}", flush=True)
-        send("🎞 " + cfg["_name"] + ": " + mp4.name + " तैयार (" + mmss(meta[-1]["duration"]) + ")")
     save_json(out / "meta.json", meta)
 
 
