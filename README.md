@@ -50,3 +50,15 @@ PDF किताब -> प्रश्न (4 विकल्प) -> टाइम
 अब `books/` में नई PDF जोड़ते ही `BG Career Xpress — Auto PDF to Video` workflow अपने-आप चलेगा। PDF का नाम अपने-आप `jobs/` और `books/catalog/` में दर्ज होगा; PDF pages की संख्या workflow खुद पढ़ेगा, प्रश्न निकालेगा, वीडियो बनाएगा और Telegram पर शुरुआत, page-wise extraction, प्रश्नों का सारांश, हर तैयार Part और upload की जानकारी भेजेगा। कोई Actions input भरने की जरूरत नहीं है। YouTube के तीनों Secrets मौजूद होने पर upload भी अपने-आप होगा; नहीं तो MP4 Actions के Artifacts में मिलेगा।
 
 Manual scan के लिए Actions → `BG Career Xpress — Auto PDF to Video` → Run workflow दबाएँ; यह `books/` की सभी PDF देखेगा।
+
+
+## Customize Settings और TTS सुरक्षा
+
+- `upload.html` खोलकर GitHub PAT भरें। इसी पेज पर Voice (Hindi Male Madhur / Hindi Female Swara), Part Duration (Auto/10/20/30 मिनट), Countdown (3/5/10 सेकंड), Title, Description, YouTube Privacy और Auto Upload बदलकर `config.json` में सेव कर सकते हैं।
+- Title/Description खाली रखने पर PDF के नाम और प्रश्न सीमा से अपने-आप बनाए जाएँगे। Template tokens: `{title}`, `{part}`, `{first}`, `{last}`, `{topic}`; Description में `{channel}` भी उपलब्ध है।
+- Settings सेव करने के बाद अगली नई PDF पर ये लागू होंगी। PDF को दोबारा अपलोड करने की जरूरत नहीं।
+- `Auto Upload = Off` होने पर वीडियो Artifact में बनेगा, YouTube पर नहीं जाएगा।
+- `Auto Duration` प्रश्नों की संख्या के अनुसार 10/20/30 मिनट का Part लक्ष्य चुनता है।
+- Edge TTS अब हर ऑडियो पर अधिकतम 5 प्रयास और audio-file validation करता है। सामान्य processing में TTS असफल होने पर silent audio नहीं डाली जाएगी; workflow error देगा, ताकि बिना आवाज़ वाला वीडियो गलती से तैयार न हो।
+- YouTube OAuth के लिए केवल `https://www.googleapis.com/auth/youtube.upload` scope इस्तेमाल होता है। Scope बदलने के बाद नया refresh token उसी OAuth Client से बनाएँ और `YT_REFRESH_TOKEN` Secret अपडेट करें।
+- नोट: YouTube API के un-audited projects पर YouTube वीडियो को Private कर सकता है, भले Privacy में Public चुना हो। Public/Unlisted की वास्तविक अनुमति Google/YouTube API project की स्थिति पर निर्भर करती है।
