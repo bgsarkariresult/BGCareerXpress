@@ -129,14 +129,17 @@ def parse_block(texts):
     # Detect A/B/C/D even when OCR attaches stray glyphs (e.g. "Cc") or option text.
     labels = []
     for i, t in enumerate(body):
-        m = re.match(r"^\s*([A-D])(?:\s*[cC]{1,2})?(?:\s+(.+))?\s*$", t.strip(), re.I)
-        if not m:
+        if not labels:
+            # A question stem may itself begin with "A and B"; accept only a standalone A marker.
+            if re.fullmatch(r"\\s*A\\s*[cC]{0,2}\\s*", t, re.I):
+                labels.append((i, 0, ""))
             continue
-        letter = m.group(1).lower()
-        if letter == "a" and not labels:
-            labels.append((i, 0, (m.group(2) or "").strip()))
-        elif labels and len(labels) < 4 and LETTERS[len(labels)] == letter:
-            labels.append((i, len(labels), (m.group(2) or "").strip()))
+        expected_letter = LETTERS[len(labels)].upper() if len(labels) < 4 else ""
+        if not expected_letter:
+            continue
+        m = re.match(rf"^\\s*{expected_letter}(?:\\s*[cC]{{1,2}})?(?:\\s+(.+))?\\s*$", t.strip(), re.I)
+        if m:
+            labels.append((i, len(labels), (m.group(1) or "").strip())
 
     if len(labels) == 4:
         def english_only(items):
