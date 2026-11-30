@@ -23,6 +23,7 @@ from PIL import Image, ImageOps
 
 sys.path.insert(0, str(Path(__file__).parent))
 from common import ROOT, load_config, load_job, parse_range, save_json, sh  # noqa: E402
+from notify import send  # noqa: E402
 
 LETTERS = "abcd"
 MARKER = re.compile(r"\(\s*[^\s()]{1,2}\s*\)")           # (a) (b) और OCR की बिगड़ी हुई (७) जैसी
@@ -192,6 +193,7 @@ def main():
     cfg, job = load_config(), load_job(args.job)
     name = job["name"]
     pdf = Path(args.pdf or ROOT / job["pdf"])
+    send("🔎 " + name + ": PDF से प्रश्न निकालना शुरू। " + pdf.name)
     dpi = cfg["ocr_dpi"]
     out = ROOT / "data" / name
     work = ROOT / "work" / name
