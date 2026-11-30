@@ -140,14 +140,12 @@ def parse_block(texts):
 
     if len(labels) == 4:
         def english_only(items):
-            kept = [x for x in items if x.strip() and not re.search(r"[\u0900-\u097F]", x)]
-            return re.sub(r"\s+", " ", " ".join(kept)).strip()
-        opts = []
-        # The label is printed beside/below its English option; Hindi translation follows it.
+            kept = [x.strip() for x in items if x.strip() and not re.search(r"[\u0900-\u097F]", x)]
+            return "\n".join(kept)
+        # Label is printed beside/below its English option; Hindi translation follows it.
         first_i = labels[0][0]
-        opts.append(english_only(body[:first_i]) .split()[-0:] if False else "")
         before = english_only(body[:first_i])
-        opts[0] = before.split("\n")[-1].strip() if before else ""
+        opts = [before.split("\n")[-1].strip() if before else ""]
         for j in range(1, 4):
             prev_i, _, _ = labels[j - 1]
             idx, _, trailing = labels[j]
