@@ -25,6 +25,15 @@ def slug_for(path):
 
 def changed_pdfs():
     if os.environ.get("GITHUB_EVENT_NAME") != "push":
+        requested = os.environ.get("INPUT_PDF_PATH", "").strip()
+        if requested:
+            rel = Path(requested)
+            if rel.is_absolute() or ".." in rel.parts or not rel.as_posix().startswith("books/") or rel.suffix.lower() != ".pdf":
+                raise RuntimeError("Manual run में PDF path books/ के अंदर की .pdf फ़ाइल होना चाहिए।")
+            target = ROOT / rel
+            if not target.is_file():
+                raise RuntimeError(f"चुनी गई PDF नहीं मिली: {requested}")
+            return [target]
         return sorted(p for p in (ROOT / "books").rglob("*") if p.is_file() and p.suffix.lower() == ".pdf" and "catalog" not in p.parts)
     before, after = os.environ.get("GITHUB_EVENT_BEFORE", ""), os.environ.get("GITHUB_SHA", "")
     if before and set(before) != {"0"}:
