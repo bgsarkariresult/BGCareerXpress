@@ -63,9 +63,11 @@ jobs:
           print(f"Created {target}")
           PY
       - name: Commit book details
+        env:
+          BOOK_NAME: ${{ inputs.book_name }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add books/catalog
-          git commit -m "Add book metadata: ${{ inputs.book_name }}" || echo "No changes to commit"
+          git commit -m "Add book metadata: $BOOK_NAME" || echo "No changes to commit"
           git push
