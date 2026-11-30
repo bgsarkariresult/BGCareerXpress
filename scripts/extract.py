@@ -106,7 +106,7 @@ def matches_expected(n, expected):
 
 # ---------- parsing a question block ----------
 def parse_block(texts):
-    """Parse MPESB's Q.No / standalone A-D option / Correct Ans report layout."""
+    """MPESB report: option labels may appear after English text or before it."""
     body = list(texts)
     if body:
         body[0] = re.sub(r"^\s*Q\s*\.?\s*No\s*[:.]?\s*\d{1,3}\s*", "", body[0], flags=re.I)
@@ -126,25 +126,45 @@ def parse_block(texts):
             body = body[:i]
             break
 
+    # Detect A/B/C/D even when OCR attaches stray glyphs (e.g. "Cc") or option text.
     labels = []
     for i, t in enumerate(body):
-        m = re.match(r"^\s*([A-D])\s*[.)]?\s*$", t.strip(), re.I)
-        if m:
-            letter = m.group(1).lower()
-            if letter == "a" and not labels:
-                labels.append((i, 0))
-            elif labels and len(labels) < 4 and LETTERS[len(labels)] == letter:
-                labels.append((i, len(labels)))
-    if len(labels) == 4:
-        stem = re.sub(r"\s+", " ", " ".join(body[:labels[0][0]])).strip()
-        opts = []
-        for j, (idx, _) in enumerate(labels):
-            stop = labels[j + 1][0] if j < 3 else len(body)
-            opts.append(re.sub(r"\s+", " ", " ".join(body[idx + 1:stop])).strip())
-        return dict(q=stem, opts=opts, ans=ans, exp=explanation,
-                    flags=[] if all(opts) else ["empty_option"])
+        m = re.match(r"^\s*([A-D])(?:\s*[cC]{1,2})?(?:\s+(.+))?\s*$", t.strip(), re.I)
+        if not m:
+            continue
+        letter = m.group(1).lower()
+        if letter == "a" and not labels:
+            labels.append((i, 0, (m.group(2) or "").strip()))
+        elif labels and len(labels) < 4 and LETTERS[len(labels)] == letter:
+            labels.append((i, len(labels), (m.group(2) or "").strip()))
 
-    # Backward compatibility for books where choices are printed as (A), (B), ...
+    if len(labels) == 4:
+        def english_only(items):
+            kept = [x for x in items if x.strip() and not re.search(r"[\u0900-\u097F]", x)]
+            return re.sub(r"\s+", " ", " ".join(kept)).strip()
+        opts = []
+        # The label is printed beside/below its English option; Hindi translation follows it.
+        first_i = labels[0][0]
+        opts.append(english_only(body[:first_i]) .split()[-0:] if False else "")
+        before = english_only(body[:first_i])
+        opts[0] = before.split("\n")[-1].strip() if before else ""
+        for j in range(1, 4):
+            prev_i, _, _ = labels[j - 1]
+            idx, _, trailing = labels[j]
+            if trailing:
+                opts.append(trailing)
+            else:
+                segment = english_only(body[prev_i + 1:idx])
+                opts.append(segment.split("\n")[-1].strip() if segment else "")
+        # If label is before option text, its same-line trailing text is preferred.
+        for j, (_, _, trailing) in enumerate(labels):
+            if trailing:
+                opts[j] = trailing
+        stem = re.sub(r"\s+", " ", " ".join(body[:first_i])).strip()
+        flags = [] if all(opts) else ["options_not_four"]
+        return dict(q=stem, opts=opts, ans=ans, exp=explanation, flags=flags)
+
+    # Legacy format with explicit (A), (B), (C), (D) markers.
     opt_start = next((i for i, t in enumerate(body)
                       if re.match(r"^\s*\(\s*[aAअ4]\s*\)", t)), None)
     if opt_start is not None:
