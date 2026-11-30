@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from common import ROOT, duration, load_config, load_job, load_json, save_json, sh  # noqa: E402
+from notify import send  # noqa: E402
 
 L = "ABCD"
 SPEAK = [("²", " का वर्ग "), ("³", " का घन "), ("√", " वर्गमूल "), ("cm", " सेंटीमीटर "), ("km", " किलोमीटर "),
