@@ -15,8 +15,11 @@ def sh(args):
         raise RuntimeError(f"Command failed ({p.returncode}): {' '.join(map(str, args))}")
     return p.stdout
 
+def display_name(path):
+    return re.sub(r"^\d{10,13}-", "", path.stem).strip() or path.stem
+
 def slug_for(path):
-    stem = unicodedata.normalize("NFKD", path.stem).encode("ascii", "ignore").decode().lower()
+    stem = unicodedata.normalize("NFKD", display_name(path)).encode("ascii", "ignore").decode().lower()
     slug = re.sub(r"[^a-z0-9]+", "_", stem).strip("_")[:55]
     return slug or ("book_" + hashlib.sha1(path.as_posix().encode()).hexdigest()[:10])
 
@@ -54,7 +57,7 @@ def main():
         try:
             pages = page_count(pdf)
             if pages < 1: raise RuntimeError("PDF में कोई page नहीं है।")
-            title = pdf.stem.strip() or "Practice Set"
+            title = display_name(pdf) or "Practice Set"
             job = {"name":slug,"pdf":rel,"question_pages":f"1-{pages}","first_question":1,"count":0,
                    "title_prefix":title,"topic":title,"tags":["BG Career Xpress","Hindi Quiz","Practice Set"]}
             save_json(jobs_dir / f"{slug}.json", job)
