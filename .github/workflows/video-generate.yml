@@ -1,0 +1,228 @@
+name: Quiz Video — Generate
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "काम चुनें: पहले PDF से प्रश्न निकालकर जाँचें, या पूरा वीडियो बनाएँ"
+        required: true
+        type: choice
+        options:
+          - extract
+          - render
+          - full
+        default: extract
+      pdf_path:
+        description: "books/ में PDF का पूरा path (extract/full के लिए)"
+        required: false
+        type: string
+        default: "books/1796048550437-BK_GrowUp_RRB_GroupD_Science_QA_Hindi.pdf"
+      question_pages:
+        description: "प्रश्न वाले PDF pages (जैसे 4-9 या 4,6-9)"
+        required: false
+        type: string
+        default: "4-9"
+      key_pages:
+        description: "उत्तर-कुंजी वाले pages (न हो तो खाली छोड़ें)"
+        required: false
+        type: string
+        default: "10"
+      question_count:
+        description: "कुल प्रश्नों की संख्या"
+        required: true
+        type: number
+        default: 100
+      topic:
+        description: "वीडियो का विषय"
+        required: true
+        type: string
+        default: "सरकारी परीक्षा अभ्यास"
+      title:
+        description: "YouTube वीडियो का Title Prefix"
+        required: true
+        type: string
+        default: "BG Career Xpress Practice Set"
+      voice:
+        description: "वीडियो की आवाज़"
+        required: true
+        type: choice
+        options:
+          - hi-IN-MadhurNeural
+          - hi-IN-SwaraNeural
+        default: hi-IN-MadhurNeural
+      minutes:
+        description: "हर वीडियो Part की अनुमानित लंबाई"
+        required: true
+        type: choice
+        options:
+          - "10"
+          - "20"
+          - "30"
+          - "40"
+          - "50"
+          - "60"
+        default: "60"
+      countdown:
+        description: "हर प्रश्न के लिए countdown (सेकंड)"
+        required: true
+        type: choice
+        options:
+          - "3"
+          - "5"
+          - "7"
+          - "10"
+        default: "5"
+      channel:
+        description: "वीडियो में दिखने वाला चैनल नाम"
+        required: true
+        type: string
+        default: "BG Career Xpress"
+      privacy:
+        description: "YouTube privacy (upload चालू करने पर)"
+        required: true
+        type: choice
+        options:
+          - private
+          - unlisted
+          - public
+        default: private
+      upload:
+        description: "वीडियो बनते ही YouTube पर upload करें?"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg poppler-utils tesseract-ocr tesseract-ocr-hin tesseract-ocr-eng
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Python packages and Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
+
+      - name: Apply selected settings and prepare job
+        env:
+          STAGE: ${{ inputs.stage }}
+          PDF_PATH: ${{ inputs.pdf_path }}
+          QUESTION_PAGES: ${{ inputs.question_pages }}
+          KEY_PAGES: ${{ inputs.key_pages }}
+          QUESTION_COUNT: ${{ inputs.question_count }}
+          TOPIC: ${{ inputs.topic }}
+          VIDEO_TITLE: ${{ inputs.title }}
+          VOICE: ${{ inputs.voice }}
+          MINUTES: ${{ inputs.minutes }}
+          COUNTDOWN: ${{ inputs.countdown }}
+          CHANNEL: ${{ inputs.channel }}
+          PRIVACY: ${{ inputs.privacy }}
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, re
+          root = pathlib.Path(".")
+          cfg_path = root / "config.json"
+          cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+          cfg.update({
+              "voice": os.environ["VOICE"],
+              "video_minutes": int(os.environ["MINUTES"]),
+              "countdown_seconds": int(os.environ["COUNTDOWN"]),
+              "channel": os.environ["CHANNEL"].strip() or "BG Career Xpress",
+              "privacy": os.environ["PRIVACY"]
+          })
+          cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          stage = os.environ["STAGE"]
+          if stage in ("extract", "full"):
+              raw_pdf = pathlib.PurePosixPath(os.environ["PDF_PATH"].strip())
+              if raw_pdf.is_absolute() or ".." in raw_pdf.parts or not str(raw_pdf).startswith("books/"):
+                  raise SystemExit("PDF path books/ के अंदर होना चाहिए।")
+              pdf = root / raw_pdf
+              if not pdf.is_file() or pdf.suffix.lower() != ".pdf":
+                  raise SystemExit(f"PDF नहीं मिली: {pdf}")
+              slug = re.sub(r"[^a-z0-9]+", "_", pdf.stem.lower()).strip("_")[:50] or "quiz"
+              job = {
+                  "name": slug,
+                  "pdf": raw_pdf.as_posix(),
+                  "question_pages": os.environ["QUESTION_PAGES"].strip(),
+                  "first_question": 1,
+                  "count": int(os.environ["QUESTION_COUNT"]),
+                  "title_prefix": os.environ["VIDEO_TITLE"].strip() or slug,
+                  "topic": os.environ["TOPIC"].strip() or "General",
+                  "tags": ["BG Career Xpress", "सरकारी परीक्षा", "Hindi Quiz"]
+              }
+              key_pages = os.environ["KEY_PAGES"].strip()
+              if key_pages:
+                  job["key_pages"] = key_pages
+              pathlib.Path("jobs").mkdir(exist_ok=True)
+              pathlib.Path("jobs", slug + ".json").write_text(
+                  json.dumps(job, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+              pathlib.Path("job-name.txt").write_text(slug, encoding="utf-8")
+          else:
+              # Render-only uses a job JSON already committed in jobs/.
+              name = pathlib.Path(os.environ["PDF_PATH"].strip()).stem
+              pathlib.Path("job-name.txt").write_text(name, encoding="utf-8")
+          print("Stage:", stage)
+          print("Voice:", cfg["voice"], "| Minutes:", cfg["video_minutes"],
+                "| Countdown:", cfg["countdown_seconds"], "| Privacy:", cfg["privacy"])
+          PY
+
+      - name: Extract questions from PDF
+        if: inputs.stage == 'extract' || inputs.stage == 'full'
+        run: |
+          JOB="$(cat job-name.txt)"
+          python scripts/extract.py "jobs/$JOB.json"
+
+      - name: Render video parts
+        if: inputs.stage == 'render' || inputs.stage == 'full'
+        run: |
+          JOB="$(cat job-name.txt)"
+          if [ ! -f "data/$JOB/questions.json" ]; then
+            echo "data/$JOB/questions.json नहीं मिली। पहले stage=extract चलाएँ, review करें, फिर questions.json को repo में commit करें।"
+            exit 1
+          fi
+          python scripts/render.py "$JOB" --minutes "${{ inputs.minutes }}"
+
+      - name: Upload to YouTube
+        if: inputs.upload == true && (inputs.stage == 'render' || inputs.stage == 'full')
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          test -n "$YT_CLIENT_ID" && test -n "$YT_CLIENT_SECRET" && test -n "$YT_REFRESH_TOKEN" || {
+            echo "YT_CLIENT_ID, YT_CLIENT_SECRET और YT_REFRESH_TOKEN secrets सेट करें।"
+            exit 1
+          }
+          JOB="$(cat job-name.txt)"
+          python scripts/upload.py "$JOB"
+
+      - name: Save generated files as workflow artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bg-career-xpress-${{ github.run_number }}
+          path: |
+            data/
+            out/
+            job-name.txt
+          if-no-files-found: warn
+          retention-days: 14
