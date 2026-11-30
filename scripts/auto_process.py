@@ -76,6 +76,7 @@ def main():
             total_mb = sum(v.stat().st_size for v in videos)/(1024*1024)
             send(f"🎬 वीडियो तैयार: {pdf.name}\n📦 Parts: {len(videos)}\n💾 Size: {total_mb:.1f} MB\n🎙 Voice: {cfg.get('voice')}\nActions के Artifacts में MP4 और review.html मिलेंगे।")
             if all(os.environ.get(k) for k in ("YT_CLIENT_ID","YT_CLIENT_SECRET","YT_REFRESH_TOKEN")):
+                send(f"⬆️ YouTube upload शुरू: {pdf.name} ({len(videos)} Parts)")
                 sh([sys.executable,"scripts/upload.py",slug])
             else:
                 send("ℹ️ YouTube upload नहीं किया: YT_CLIENT_ID / YT_CLIENT_SECRET / YT_REFRESH_TOKEN Secrets उपलब्ध नहीं हैं। वीडियो Artifact में है।")
