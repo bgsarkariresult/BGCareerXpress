@@ -70,7 +70,10 @@ def main():
             if not questions: raise RuntimeError("PDF से कोई प्रश्न नहीं निकला। PDF में प्रश्नों का layout जाँचें।")
             no_answer = sum(1 for q in questions if q.get("ans") is None)
             send(f"✅ Extraction पूरा: {pdf.name}\n📝 प्रश्न: {len(questions)}\n❔ बिना उत्तर: {no_answer}\nअब वीडियो बनना शुरू होगा।")
-            sh([sys.executable,"scripts/render.py",slug,"--minutes",str(cfg.get("video_minutes",60))])
+            render_args = [sys.executable,"scripts/render.py",slug]
+            if str(cfg.get("video_minutes", 30)).lower() != "auto":
+                render_args += ["--minutes", str(cfg.get("video_minutes", 30))]
+            sh(render_args)
             videos = sorted((ROOT / "out" / slug).glob("part*.mp4"))
             if not videos: raise RuntimeError("वीडियो की MP4 फाइल नहीं बनी।")
             total_mb = sum(v.stat().st_size for v in videos)/(1024*1024)
