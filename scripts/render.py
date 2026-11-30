@@ -51,39 +51,62 @@ def reads_aloud(q, cfg):
 
 # ---------------- audio ----------------
 def make_audio(text, path, cfg, no_tts):
-    """text -> mp3. Edge-TTS न चले तो अक्षरों के हिसाब से अंदाज़े की चुप्पी।"""
+    """Edge TTS से असली आवाज़ बनाए; सामान्य मोड में असफल होने पर silent audio नहीं बनाए।"""
     path = Path(path)
     tag = hashlib.md5(f"{text}|{cfg['voice']}|{cfg['voice_rate']}".encode()).hexdigest()[:8]
     path = path.with_name(f"{path.stem}_{tag}{path.suffix}")
-    if path.exists():
-        return path
-    if not no_tts and text:
+    if path.exists() and path.stat().st_size > 1024:
         try:
-            import edge_tts
+            if duration(path) > 0.2:
+                return path
+        except Exception:
+            path.unlink(missing_ok=True)
+    if no_tts:
+        secs = max(1.0, len(text) * 0.075)
+        sh(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", f"{secs:.2f}", "-c:a", "libmp3lame", str(path)])
+        return path
+    if not text.strip():
+        raise RuntimeError("TTS को खाली टेक्स्ट मिला।")
+    import edge_tts
 
-            async def go():
-                for attempt in range(4):
-                    try:
-                        await edge_tts.Communicate(text, cfg["voice"], rate=cfg["voice_rate"]).save(str(path))
-                        return
-                    except Exception:
-                        await asyncio.sleep(2 * (attempt + 1))
-                raise RuntimeError("edge-tts failed")
-            asyncio.run(go())
-            return path
-        except Exception as e:  # noqa
-            print(f"  TTS नहीं चला ({e.__class__.__name__}), चुप्पी लगाई", flush=True)
-    secs = max(1.0, len(text) * 0.075)
-    sh(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", f"{secs:.2f}", "-c:a", "libmp3lame", str(path)])
+    temp = path.with_suffix(".partial.mp3")
+    errors = []
+    async def go():
+        for attempt in range(5):
+            try:
+                temp.unlink(missing_ok=True)
+                await asyncio.wait_for(
+                    edge_tts.Communicate(text, cfg["voice"], rate=cfg["voice_rate"]).save(str(temp)),
+                    timeout=90
+                )
+                if not temp.exists() or temp.stat().st_size < 1024:
+                    raise RuntimeError("Edge TTS ने खाली/अधूरी audio file दी")
+                if duration(temp) <= 0.2:
+                    raise RuntimeError("Generated audio duration बहुत कम है")
+                temp.replace(path)
+                return
+            except Exception as exc:
+                errors.append(f"try {attempt + 1}: {type(exc).__name__}: {exc}")
+                temp.unlink(missing_ok=True)
+                if attempt < 4:
+                    await asyncio.sleep(3 * (attempt + 1))
+        raise RuntimeError("Edge TTS 5 प्रयासों के बाद भी आवाज़ नहीं बना पाया: " + " | ".join(errors[-3:]))
+    try:
+        asyncio.run(go())
+    except Exception:
+        temp.unlink(missing_ok=True)
+        raise
+    print(f"  🔊 TTS audio तैयार: {path.name} ({path.stat().st_size} bytes)", flush=True)
     return path
 
 
-def make_sounds(d):
+def make_sounds(d, countdown_seconds=5):
     d.mkdir(parents=True, exist_ok=True)
-    tick, ding = d / "tick5.wav", d / "ding.wav"
+    tick, ding = d / f"tick{countdown_seconds}.wav", d / "ding.wav"
     if not tick.exists():
         sh(["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=f=1000:d=0.12", "-af",
-            "afade=t=out:st=0.05:d=0.07,apad=pad_dur=1,aloop=loop=4:size=44100", "-t", "5", "-ar", "44100", "-ac", "2", str(tick)])
+            f"afade=t=out:st=0.05:d=0.07,apad=pad_dur=1,aloop=loop={max(0, countdown_seconds - 1)}:size=44100",
+            "-t", str(countdown_seconds), "-ar", "44100", "-ac", "2", str(tick)])
     if not ding.exists():
         sh(["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=f=880:d=0.25", "-f", "lavfi", "-i", "sine=f=1320:d=0.5",
             "-filter_complex", "[1]adelay=250|250[b];[0][b]amix=inputs=2:normalize=0,apad=pad_dur=1.2",
@@ -244,20 +267,29 @@ def main():
     cfg, job = load_config(), load_job(args.job)
     if args.minutes:
         cfg["video_minutes"] = args.minutes
-    print(f"हर वीडियो की लंबाई: लगभग {cfg['video_minutes']} मिनट", flush=True)
+    print(f"हर वीडियो की लंबाई सेटिंग: {cfg['video_minutes']}", flush=True)
     name = job["name"]
     cfg["_name"], cfg["_title"] = name, job.get("title_prefix", name)
     qs = load_json(ROOT / "data" / name / "questions.json")
     qs = [q for q in qs if not q.get("skip")]
     qs.sort(key=lambda q: q["n"])
+    if not qs:
+        raise RuntimeError("वीडियो बनाने के लिए कोई प्रश्न उपलब्ध नहीं है।")
     total = max(q["n"] for q in qs)
+    if str(cfg.get("video_minutes", 60)).lower() == "auto":
+        qcount = len(qs)
+        cfg["video_minutes"] = 10 if qcount <= 30 else 20 if qcount <= 80 else 30
+        print(f"Auto Part Duration चुना गया: {cfg['video_minutes']} मिनट ({qcount} प्रश्न)", flush=True)
+    cfg["video_minutes"] = int(cfg.get("video_minutes", 30))
+    if cfg["video_minutes"] not in (10, 20, 30, 40, 50, 60):
+        raise RuntimeError("video_minutes केवल Auto या 10/20/30/40/50/60 हो सकता है।")
     if args.limit:
         qs = qs[:args.limit]
     work, out = ROOT / "work" / name / "render", ROOT / "out" / name
     work.mkdir(parents=True, exist_ok=True)
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    tick, ding = make_sounds(work)
+    tick, ding = make_sounds(work, int(cfg.get("countdown_seconds", 5)))
 
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
@@ -347,11 +379,15 @@ def main():
         mp4 = out / f"part{k}.mp4"
         sh(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(mp4)])
         a, b = part[0][0], part[-1][0]
-        title = f"{cfg['_title']} | प्रश्न {a}-{b}" + (f" | Part {k}" if len(parts) > 1 else "")
-        desc = (f"{cfg['channel']} - {job.get('topic', '')} के प्रश्न, 4 विकल्प, टाइमर और सही उत्तर के साथ।\n\n"
-                "⏱ Timestamps:\n" + "\n".join(f"{mmss(s)} {lab}" for lab, s in stamps) +
-                f"\n\n📌 चैनल {cfg['channel']} को सब्सक्राइब करें और रोज़ अभ्यास करें।\n"
-                + " ".join("#" + t.replace(" ", "") for t in job.get("tags", [])))
+        default_title = f"{cfg['_title']} | प्रश्न {a}-{b}" + (f" | Part {k}" if len(parts) > 1 else "")
+        title_tpl = str(cfg.get("video_title", "")).strip()
+        title = title_tpl.replace("{title}", str(cfg["_title"])).replace("{part}", str(k)).replace("{first}", str(a)).replace("{last}", str(b)).replace("{topic}", str(job.get("topic", ""))) if title_tpl else default_title
+        default_desc = (f"{cfg['channel']} - {job.get('topic', '')} के प्रश्न, 4 विकल्प, टाइमर और सही उत्तर के साथ।\n\n"
+                        "⏱ Timestamps:\n" + "\n".join(f"{mmss(s)} {lab}" for lab, s in stamps) +
+                        f"\n\n📌 चैनल {cfg['channel']} को सब्सक्राइब करें और रोज़ अभ्यास करें।\n"
+                        + " ".join("#" + t.replace(" ", "") for t in job.get("tags", [])))
+        desc_tpl = str(cfg.get("video_description", "")).strip()
+        desc = desc_tpl.replace("{title}", str(cfg["_title"])).replace("{part}", str(k)).replace("{first}", str(a)).replace("{last}", str(b)).replace("{topic}", str(job.get("topic", ""))).replace("{channel}", str(cfg["channel"])) if desc_tpl else default_desc
         thumb = None
         try:
             from playwright.sync_api import sync_playwright as sp
