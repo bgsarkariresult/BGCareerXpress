@@ -83,9 +83,14 @@ def close(a, b):
 
 
 def q_number(line):
-    """पंक्ति के पहले शब्द से नंबर पढ़ता है; OCR की आम गलतियाँ (l, I, O) सुधारता है।"""
+    """MPESB reports use 'Q.No: 1'; older numeric question layouts are also supported."""
+    text = line.get("text", "")
+    m = re.search(r"Q\s*\.?\s*No\s*[:.]?\s*([0-9lIO|]{1,3})", text, re.I)
+    if m:
+        digits = m.group(1).translate(str.maketrans("lIO|", "1101"))
+        return int(digits) if digits.isdigit() else None
     tok = line["first"]
-    if tok in (".", "।"):                      # नंबर खो गया, सिर्फ़ बिंदु बचा
+    if tok in (".", "।"):
         return -1
     if not re.match(r"^[\dlIOA|]{1,3}[.।…,)]*$", tok) or not re.search(r"\d|[lIO|]", tok):
         return None
@@ -101,37 +106,59 @@ def matches_expected(n, expected):
 
 # ---------- parsing a question block ----------
 def parse_block(texts):
-    flags = []
-    first = re.sub(r"^\s*\d{1,3}\s*[.।,)]?\s*", "", texts[0])
-    body = [first] + texts[1:]
+    """Parse MPESB's Q.No / standalone A-D option / Correct Ans report layout."""
+    body = list(texts)
+    if body:
+        body[0] = re.sub(r"^\s*Q\s*\.?\s*No\s*[:.]?\s*\d{1,3}\s*", "", body[0], flags=re.I)
+        body[0] = re.sub(r"^\s*\d{1,3}\s*[.।,)]?\s*", "", body[0])
     explanation, ans = "", None
-    # type-2: प्रश्न के नीचे ही "Ans. (c) ..." हो
     for i, t in enumerate(body):
+        m = re.search(r"Correct\s*Ans\s*[:\-]?\s*\(?\s*([A-D])\s*\)?", t, re.I)
+        if m:
+            ans = LETTERS.index(m.group(1).lower())
+            explanation = re.sub(r"\s+", " ", " ".join([t[m.end():]] + body[i + 1:])).strip(" :-")
+            body = body[:i]
+            break
         m = INLINE_ANS.search(t)
-        if t.strip().startswith("Ans") and m:
+        if t.strip().lower().startswith("ans") and m:
             ans = LETTERS.index(m.group(1).lower())
             explanation = re.sub(r"\s+", " ", " ".join([m.group(2)] + body[i + 1:])).strip(" :-")
             body = body[:i]
             break
-    # विकल्प वाली पहली पंक्ति
-    start = next((i for i, t in enumerate(body) if re.match(r"^\s*\(\s*[aAअ4]\s*\)", t)), None)
-    if start is None:
-        start = next((i for i, t in enumerate(body) if i > 0 and len(MARKER.findall(t)) >= 1), None)
-    if start is None:
-        return dict(q=" ".join(body).strip(), opts=[], ans=ans, exp=explanation, flags=["no_options"])
-    stem = re.sub(r"\s+", " ", " ".join(body[:start])).strip()
-    opt_text = " ".join(body[start:])
-    marks = list(MARKER.finditer(opt_text))
-    opts = []
-    if len(marks) == 4:
-        for i, m in enumerate(marks):
-            end = marks[i + 1].start() if i < 3 else len(opt_text)
-            opts.append(re.sub(r"\s+", " ", opt_text[m.end():end]).strip())
-    else:
-        flags.append(f"options_found_{len(marks)}")
-    if opts and any(not o for o in opts):
-        flags.append("empty_option")
-    return dict(q=stem, opts=opts, ans=ans, exp=explanation, flags=flags)
+
+    labels = []
+    for i, t in enumerate(body):
+        m = re.match(r"^\s*([A-D])\s*[.)]?\s*$", t.strip(), re.I)
+        if m:
+            letter = m.group(1).lower()
+            if letter == "a" and not labels:
+                labels.append((i, 0))
+            elif labels and len(labels) < 4 and LETTERS[len(labels)] == letter:
+                labels.append((i, len(labels)))
+    if len(labels) == 4:
+        stem = re.sub(r"\s+", " ", " ".join(body[:labels[0][0]])).strip()
+        opts = []
+        for j, (idx, _) in enumerate(labels):
+            stop = labels[j + 1][0] if j < 3 else len(body)
+            opts.append(re.sub(r"\s+", " ", " ".join(body[idx + 1:stop])).strip())
+        return dict(q=stem, opts=opts, ans=ans, exp=explanation,
+                    flags=[] if all(opts) else ["empty_option"])
+
+    # Backward compatibility for books where choices are printed as (A), (B), ...
+    opt_start = next((i for i, t in enumerate(body)
+                      if re.match(r"^\s*\(\s*[aAअ4]\s*\)", t)), None)
+    if opt_start is not None:
+        opt_text = " ".join(body[opt_start:])
+        marks = list(MARKER.finditer(opt_text))
+        opts = []
+        if len(marks) == 4:
+            for i, m in enumerate(marks):
+                stop = marks[i + 1].start() if i < 3 else len(opt_text)
+                opts.append(re.sub(r"\s+", " ", opt_text[m.end():stop]).strip())
+        stem = re.sub(r"\s+", " ", " ".join(body[:opt_start])).strip()
+        return dict(q=stem, opts=opts, ans=ans, exp=explanation,
+                    flags=[] if len(opts) == 4 and all(opts) else [f"options_found_{len(marks)}"])
+    return dict(q=" ".join(body).strip(), opts=[], ans=ans, exp=explanation, flags=["no_options"])
 
 
 # ---------- answer key ----------
@@ -222,35 +249,29 @@ def main():
 
     for pno, ppath in pages.items():
         im = Image.open(ppath).convert("RGB")
-        w, h = im.size
-        div = find_divider(im)
-        top, bot = int(h * .07), int(h * .862)
-        for ci, (x0, x1) in enumerate([(0, div - 3), (div + 3, w)]):
-            col = im.crop((x0, top, x1, bot))
-            lines = ocr_lines(col, work / "tmp_col.png")
-            if not lines:
+        # MPESB 2024 report is single-column; do not split the page at its centre.
+        col = im
+        lines = ocr_lines(col, work / "tmp_col.png")
+        starts = []
+        for i, line in enumerate(lines):
+            n = q_number(line)
+            if n is None:
                 continue
-            margin = min(l["x"] for l in lines) + col.width * .07
-            starts = []                                  # (line_index, number)
-            for i, l in enumerate(lines):
-                n = q_number(l)
-                if n is None or l["x"] > margin:
-                    continue
-                if n == -1:                                  # खोए नंबर वाला प्रश्न: क्रम से मान लो
-                    starts.append((i, expected)); expected += 1
-                elif n == expected or (n != expected + 1 and matches_expected(n, expected)):
-                    starts.append((i, expected)); expected += 1
-                elif n == expected + 1 or matches_expected(n, expected + 1):   # एक प्रश्न OCR से छूट गया
-                    expected += 1
-                    starts.append((i, expected)); expected += 1
-            for k, (i, n) in enumerate(starts):
-                j = starts[k + 1][0] if k + 1 < len(starts) else len(lines)
-                block = lines[i:j]
-                y_top = lines[i]["y"]
-                y_bot = lines[j]["y"] - 4 if j < len(lines) else col.height
-                finish(block, col, y_top, y_bot, n)
-        msg = f"पेज {pno}: अब तक {len(questions)} प्रश्न मिले।"
-        print(msg, flush=True)
+            if n == -1:
+                starts.append((i, expected))
+                expected += 1
+            elif n >= expected:
+                if n > expected:
+                    print(f"⚠️ प्रश्न संख्या gap: अपेक्षित {expected}, मिला {n}", flush=True)
+                starts.append((i, n))
+                expected = n + 1
+        for k, (i, n) in enumerate(starts):
+            j = starts[k + 1][0] if k + 1 < len(starts) else len(lines)
+            block = lines[i:j]
+            y_top = lines[i]["y"]
+            y_bot = lines[j]["y"] - 4 if j < len(lines) else col.height
+            finish(block, col, y_top, y_bot, n)
+        print(f"पेज {pno}/{len(pages)}: इस पेज पर {len(starts)} प्रश्न, कुल {len(questions)}", flush=True)
 
     # उत्तर-कुंजी
     key = {}
