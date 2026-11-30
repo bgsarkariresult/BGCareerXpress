@@ -1,0 +1,71 @@
+name: Book Upload — Add Metadata
+on:
+  workflow_dispatch:
+    inputs:
+      book_name:
+        description: "Book Name"
+        required: true
+        type: string
+      description:
+        description: "Full book description"
+        required: true
+        type: string
+      pdf_path:
+        description: "Uploaded PDF path, e.g. books/123-book.pdf"
+        required: true
+        type: string
+      topic:
+        description: "Category / Topic"
+        required: false
+        default: "General"
+        type: string
+permissions:
+  contents: write
+jobs:
+  save-book-details:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Validate PDF and create metadata
+        env:
+          BOOK_NAME: ${{ inputs.book_name }}
+          BOOK_DESCRIPTION: ${{ inputs.description }}
+          PDF_PATH: ${{ inputs.pdf_path }}
+          BOOK_TOPIC: ${{ inputs.topic }}
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, re
+          name = os.environ["BOOK_NAME"].strip()
+          description = os.environ["BOOK_DESCRIPTION"].strip()
+          pdf_path = pathlib.PurePosixPath(os.environ["PDF_PATH"].strip())
+          topic = os.environ["BOOK_TOPIC"].strip() or "General"
+          if not name or not description:
+              raise SystemExit("Book Name and Description are required.")
+          if pdf_path.suffix.lower() != ".pdf" or not str(pdf_path).startswith("books/") or ".." in pdf_path.parts:
+              raise SystemExit("PDF path must point to a .pdf file inside books/.")
+          actual = pathlib.Path(str(pdf_path))
+          if not actual.is_file():
+              raise SystemExit(f"PDF not found: {actual}")
+          slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:70] or "book"
+          out = pathlib.Path("books/catalog")
+          out.mkdir(parents=True, exist_ok=True)
+          target = out / f"{slug}.json"
+          if target.exists():
+              import time
+              target = out / f"{slug}-{int(time.time())}.json"
+          target.write_text(json.dumps({
+              "book_name": name,
+              "description": description,
+              "pdf_path": str(pdf_path),
+              "topic": topic
+          }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(f"Created {target}")
+          PY
+      - name: Commit book details
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add books/catalog
+          git commit -m "Add book metadata: ${{ inputs.book_name }}" || echo "No changes to commit"
+          git push
