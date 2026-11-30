@@ -193,7 +193,6 @@ def main():
     cfg, job = load_config(), load_job(args.job)
     name = job["name"]
     pdf = Path(args.pdf or ROOT / job["pdf"])
-    send("🔎 " + name + ": PDF से प्रश्न निकालना शुरू। " + pdf.name)
     dpi = cfg["ocr_dpi"]
     out = ROOT / "data" / name
     work = ROOT / "work" / name
@@ -252,7 +251,6 @@ def main():
                 finish(block, col, y_top, y_bot, n)
         msg = f"पेज {pno}: अब तक {len(questions)} प्रश्न मिले।"
         print(msg, flush=True)
-        send("📄 " + name + ": " + msg)
 
     # उत्तर-कुंजी
     key = {}
@@ -290,7 +288,6 @@ def main():
     summary = dict(total=len(questions), image_mode=n_img, no_answer=n_noans, missing=missing)
     save_json(out / "summary.json", summary)
     print("सारांश:", summary)
-    send("✅ " + name + ": Extraction पूरा। प्रश्न: " + str(summary["total"]) + ", Image mode: " + str(summary["image_mode"]) + ", बिना उत्तर: " + str(summary["no_answer"]) + ", Missing: " + str(len(summary["missing"])))
     shutil.rmtree(work / "pages", ignore_errors=True)
 
 
