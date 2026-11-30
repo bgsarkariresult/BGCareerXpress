@@ -8,6 +8,11 @@ on:
       - 'books/*.pdf'
       - 'books/**/*.pdf'
   workflow_dispatch:
+    inputs:
+      pdf_path:
+        description: "किसी एक PDF को चलाएँ (उदाहरण: books/ITITO_2024.pdf); खाली छोड़ें तो सभी PDFs"
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -46,6 +51,7 @@ jobs:
       - name: Automatically detect PDF, create its job and generate videos
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
+          INPUT_PDF_PATH: ${{ inputs.pdf_path }}
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_RUN_ID: ${{ github.run_id }}
