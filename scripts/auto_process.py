@@ -68,8 +68,16 @@ def main():
             if not qfile.is_file(): raise RuntimeError("questions.json नहीं बनी।")
             questions = json.loads(qfile.read_text(encoding="utf-8"))
             if not questions: raise RuntimeError("PDF से कोई प्रश्न नहीं निकला। PDF में प्रश्नों का layout जाँचें।")
+            # बड़े question-paper PDFs में partial OCR को सफल मानकर वीडियो न बनाएँ।
+            min_expected = max(1, pages // 10) if pages >= 100 else 1
+            if pages >= 100 and len(questions) < min_expected:
+                raise RuntimeError(
+                    f"PDF extraction अधूरी लग रही है: {pages} pages से केवल {len(questions)} प्रश्न मिले "
+                    f"(कम-से-कम {min_expected} अपेक्षित)। वीडियो रोक दिया; extraction log जाँचें।"
+                )
+            source_numbers = {q.get("source_n") for q in questions if q.get("source_n") is not None}
             no_answer = sum(1 for q in questions if q.get("ans") is None)
-            send(f"✅ Extraction पूरा: {pdf.name}\n📝 प्रश्न: {len(questions)}\n❔ बिना उत्तर: {no_answer}\nअब वीडियो बनना शुरू होगा।")
+            send(f"✅ Extraction पूरा: {pdf.name}\n📝 कुल प्रश्न रिकॉर्ड: {len(questions)}\n🔢 मूल Q.No अलग-अलग: {len(source_numbers)}\n❔ बिना उत्तर: {no_answer}\nअब वीडियो बनना शुरू होगा।")
             render_args = [sys.executable,"scripts/render.py",slug]
             if str(cfg.get("video_minutes", 30)).lower() != "auto":
                 render_args += ["--minutes", str(cfg.get("video_minutes", 30))]
