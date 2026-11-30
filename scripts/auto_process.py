@@ -62,7 +62,7 @@ def main():
                    "title_prefix":title,"topic":title,"tags":["BG Career Xpress","Hindi Quiz","Practice Set"]}
             save_json(jobs_dir / f"{slug}.json", job)
             save_json(catalog_dir / f"{slug}.json", {"book_name":title,"description":"Automatically registered from the PDF filename.","pdf_path":rel,"topic":title})
-            send(f"📖 PDF मिली: {pdf.name}\n🆔 Auto Job: {slug}\n📄 कुल Pages: {pages}\n🎙 Voice: {cfg.get('voice')}\n⏱ Part Length: {cfg.get('video_minutes')} मिनट\n🔒 Privacy: {cfg.get('privacy')}\nप्रश्न निकालना शुरू।")
+            send(f"📖 PDF मिली: {pdf.name}\n🆔 Auto Job: {slug}\n📄 कुल Pages: {pages}\n🎙 Voice: {cfg.get('voice')}\n⏱ Part Length: {cfg.get('video_minutes')}\n⏳ Countdown: {cfg.get('countdown_seconds')} सेकंड\n🔒 Privacy: {cfg.get('privacy')}\nप्रश्न निकालना शुरू।")
             sh([sys.executable,"scripts/extract.py",f"jobs/{slug}.json"])
             qfile = ROOT / "data" / slug / "questions.json"
             if not qfile.is_file(): raise RuntimeError("questions.json नहीं बनी।")
@@ -75,7 +75,9 @@ def main():
             if not videos: raise RuntimeError("वीडियो की MP4 फाइल नहीं बनी।")
             total_mb = sum(v.stat().st_size for v in videos)/(1024*1024)
             send(f"🎬 वीडियो तैयार: {pdf.name}\n📦 Parts: {len(videos)}\n💾 Size: {total_mb:.1f} MB\n🎙 Voice: {cfg.get('voice')}\nActions के Artifacts में MP4 और review.html मिलेंगे।")
-            if all(os.environ.get(k) for k in ("YT_CLIENT_ID","YT_CLIENT_SECRET","YT_REFRESH_TOKEN")):
+            if not cfg.get("auto_upload", True):
+                send("ℹ️ Auto Upload बंद है। वीडियो केवल GitHub Actions Artifact में रखा गया है।")
+            elif all(os.environ.get(k) for k in ("YT_CLIENT_ID","YT_CLIENT_SECRET","YT_REFRESH_TOKEN")):
                 send(f"⬆️ YouTube upload शुरू: {pdf.name} ({len(videos)} Parts)")
                 sh([sys.executable,"scripts/upload.py",slug])
             else:
