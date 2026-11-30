@@ -3,7 +3,7 @@
   "voice": "hi-IN-MadhurNeural",
   "voice_rate": "+0%",
   "font": "'Noto Sans Devanagari','Noto Sans','FreeSans',sans-serif",
-  "video_minutes": 60,
+  "video_minutes": 30,
   "countdown_seconds": 5,
   "min_question_seconds": 6,
   "image_question_seconds": 14,
@@ -13,5 +13,8 @@
   "privacy": "private",
   "playlist_id": "",
   "telegram": true,
-  "outro_text": "वीडियो पसंद आया हो तो लाइक करें, चैनल को सब्सक्राइब करें और अगले वीडियो में फिर मिलेंगे।"
+  "outro_text": "वीडियो पसंद आया हो तो लाइक करें, चैनल को सब्सक्राइब करें और अगले वीडियो में फिर मिलेंगे।",
+  "auto_upload": true,
+  "video_title": "",
+  "video_description": ""
 }
