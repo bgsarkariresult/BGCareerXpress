@@ -250,7 +250,9 @@ def main():
                 y_top = lines[i]["y"]
                 y_bot = lines[j]["y"] - 4 if j < len(lines) else col.height
                 finish(block, col, y_top, y_bot, n)
-        print(f"पेज {pno}: प्रश्न {sorted(q['n'] for q in questions)[-1] if questions else '-'} तक, कुल {len(questions)}", flush=True)
+        msg = f"पेज {pno}: अब तक {len(questions)} प्रश्न मिले।"
+        print(msg, flush=True)
+        send("📄 " + name + ": " + msg)
 
     # उत्तर-कुंजी
     key = {}
@@ -288,6 +290,7 @@ def main():
     summary = dict(total=len(questions), image_mode=n_img, no_answer=n_noans, missing=missing)
     save_json(out / "summary.json", summary)
     print("सारांश:", summary)
+    send("✅ " + name + ": Extraction पूरा। प्रश्न: " + str(summary["total"]) + ", Image mode: " + str(summary["image_mode"]) + ", बिना उत्तर: " + str(summary["no_answer"]) + ", Missing: " + str(len(summary["missing"])))
     shutil.rmtree(work / "pages", ignore_errors=True)
 
 
