@@ -12,6 +12,11 @@ on:
           - render
           - full
         default: extract
+      job_name:
+        description: "Render-only में jobs/ और data/ का मौजूदा job नाम"
+        required: false
+        type: string
+        default: "ntpc_set01"
       pdf_path:
         description: "books/ में PDF का पूरा path (extract/full के लिए)"
         required: false
@@ -124,6 +129,7 @@ jobs:
         env:
           STAGE: ${{ inputs.stage }}
           PDF_PATH: ${{ inputs.pdf_path }}
+          JOB_NAME: ${{ inputs.job_name }}
           QUESTION_PAGES: ${{ inputs.question_pages }}
           KEY_PAGES: ${{ inputs.key_pages }}
           QUESTION_COUNT: ${{ inputs.question_count }}
@@ -176,7 +182,9 @@ jobs:
               pathlib.Path("job-name.txt").write_text(slug, encoding="utf-8")
           else:
               # Render-only uses a job JSON already committed in jobs/.
-              name = pathlib.Path(os.environ["PDF_PATH"].strip()).stem
+              name = re.sub(r"[^a-zA-Z0-9_-]", "", os.environ["JOB_NAME"].strip())
+              if not name or not pathlib.Path("jobs", name + ".json").is_file():
+                  raise SystemExit("jobs/<job_name>.json नहीं मिली। सही मौजूदा job_name दें।")
               pathlib.Path("job-name.txt").write_text(name, encoding="utf-8")
           print("Stage:", stage)
           print("Voice:", cfg["voice"], "| Minutes:", cfg["video_minutes"],
