@@ -139,7 +139,7 @@ def parse_block(texts):
             continue
         m = re.match(rf"^\\s*{expected_letter}(?:\\s*[cC]{{1,2}})?(?:\\s+(.+))?\\s*$", t.strip(), re.I)
         if m:
-            labels.append((i, len(labels), (m.group(1) or "").strip())
+            labels.append((i, len(labels), (m.group(1) or "").strip()))
 
     if len(labels) == 4:
         def english_only(items):
