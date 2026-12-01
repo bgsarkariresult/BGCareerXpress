@@ -13,6 +13,20 @@ on:
         description: "किसी एक PDF को चलाएँ (उदाहरण: books/ITITO_2024.pdf); खाली छोड़ें तो सभी PDFs"
         required: false
         type: string
+      tts_retries:
+        description: "आवाज़ बनाने की अधिकतम कोशिशें"
+        required: false
+        type: choice
+        options:
+          - "5"
+        default: "5"
+      tts_failure_mode:
+        description: "आवाज़ न बने तो क्या करें"
+        required: false
+        type: choice
+        options:
+          - "No Silence — Stop Processing"
+        default: "No Silence — Stop Processing"
       voice:
         description: "वीडियो की आवाज़"
         required: false
