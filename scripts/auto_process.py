@@ -50,6 +50,32 @@ def page_count(pdf):
 
 def main():
     cfg = load_config()
+    # Manual workflow_dispatch values override config.json for this run only.
+    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        overrides = {
+            "voice": ("INPUT_VOICE", {"hi-IN-MadhurNeural", "hi-IN-SwaraNeural"}),
+            "video_minutes": ("INPUT_VIDEO_MINUTES", {"auto", "10", "20", "30"}),
+            "countdown_seconds": ("INPUT_COUNTDOWN_SECONDS", {"3", "5", "10"}),
+            "privacy": ("INPUT_PRIVACY", {"private", "unlisted", "public"}),
+        }
+        for key, (env_key, allowed) in overrides.items():
+            value = os.environ.get(env_key, "").strip()
+            if value:
+                if value not in allowed:
+                    raise RuntimeError(f"Invalid workflow input: {key}={value}")
+                cfg[key] = value
+        for key, env_key in (
+            ("video_title", "INPUT_VIDEO_TITLE"),
+            ("video_description", "INPUT_VIDEO_DESCRIPTION"),
+        ):
+            value = os.environ.get(env_key, "")
+            if value.strip():
+                cfg[key] = value.strip()
+        auto_upload = os.environ.get("INPUT_AUTO_UPLOAD", "").strip().lower()
+        if auto_upload:
+            if auto_upload not in {"true", "false"}:
+                raise RuntimeError("Auto Upload input true/false होना चाहिए।")
+            cfg["auto_upload"] = auto_upload == "true"
     pdfs = changed_pdfs()
     if not pdfs:
         send("ℹ️ BG Career Xpress: books/ में कोई नई PDF नहीं मिली।")
