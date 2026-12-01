@@ -25,7 +25,7 @@ def slug_for(path):
 
 def changed_pdfs():
     if os.environ.get("GITHUB_EVENT_NAME") != "push":
-        requested = os.environ.get("INPUT_PDF_PATH", "").strip().replace("\\\\", "/")
+        requested = os.environ.get("INPUT_PDF_PATH", "").strip().replace("\\", "/")
         requested = requested.strip('"').strip("'")
         while requested.startswith("./"):
             requested = requested[2:]
