@@ -18,9 +18,9 @@ on:
         required: false
         type: choice
         options:
-          - hi-IN-MadhurNeural
-          - hi-IN-SwaraNeural
-        default: hi-IN-MadhurNeural
+          - Hindi Male
+          - Hindi Female
+        default: Hindi Male
       video_minutes:
         description: "हर वीडियो Part की अवधि"
         required: false
