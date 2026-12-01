@@ -53,7 +53,7 @@ def main():
     # Manual workflow_dispatch values override config.json for this run only.
     if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
         overrides = {
-            "voice": ("INPUT_VOICE", {"hi-IN-MadhurNeural", "hi-IN-SwaraNeural"}),
+            "voice": ("INPUT_VOICE", {"Hindi Male", "Hindi Female"}),
             "video_minutes": ("INPUT_VIDEO_MINUTES", {"auto", "10", "20", "30"}),
             "countdown_seconds": ("INPUT_COUNTDOWN_SECONDS", {"3", "5", "10"}),
             "privacy": ("INPUT_PRIVACY", {"private", "unlisted", "public"}),
@@ -63,7 +63,7 @@ def main():
             if value:
                 if value not in allowed:
                     raise RuntimeError(f"Invalid workflow input: {key}={value}")
-                cfg[key] = value
+                cfg[key] = {"Hindi Male": "hi-IN-MadhurNeural", "Hindi Female": "hi-IN-SwaraNeural"}.get(value, value) if key == "voice" else value
         for key, env_key in (
             ("video_title", "INPUT_VIDEO_TITLE"),
             ("video_description", "INPUT_VIDEO_DESCRIPTION"),
