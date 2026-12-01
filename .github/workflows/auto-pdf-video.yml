@@ -13,6 +13,58 @@ on:
         description: "किसी एक PDF को चलाएँ (उदाहरण: books/ITITO_2024.pdf); खाली छोड़ें तो सभी PDFs"
         required: false
         type: string
+      voice:
+        description: "वीडियो की आवाज़"
+        required: false
+        type: choice
+        options:
+          - hi-IN-MadhurNeural
+          - hi-IN-SwaraNeural
+        default: hi-IN-MadhurNeural
+      video_minutes:
+        description: "हर वीडियो Part की अवधि"
+        required: false
+        type: choice
+        options:
+          - auto
+          - "10"
+          - "20"
+          - "30"
+        default: "auto"
+      countdown_seconds:
+        description: "प्रश्न से पहले Countdown"
+        required: false
+        type: choice
+        options:
+          - "3"
+          - "5"
+          - "10"
+        default: "5"
+      video_title:
+        description: "Custom YouTube Title (खाली = PDF का नाम)"
+        required: false
+        type: string
+      video_description:
+        description: "Custom YouTube Description (खाली = default)"
+        required: false
+        type: string
+      privacy:
+        description: "YouTube Privacy"
+        required: false
+        type: choice
+        options:
+          - private
+          - unlisted
+          - public
+        default: private
+      auto_upload:
+        description: "YouTube पर अपने आप Upload करें?"
+        required: false
+        type: choice
+        options:
+          - "true"
+          - "false"
+        default: "false"
 
 permissions:
   contents: write
@@ -52,6 +104,13 @@ jobs:
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           INPUT_PDF_PATH: ${{ inputs.pdf_path }}
+          INPUT_VOICE: ${{ inputs.voice }}
+          INPUT_VIDEO_MINUTES: ${{ inputs.video_minutes }}
+          INPUT_COUNTDOWN_SECONDS: ${{ inputs.countdown_seconds }}
+          INPUT_VIDEO_TITLE: ${{ inputs.video_title }}
+          INPUT_VIDEO_DESCRIPTION: ${{ inputs.video_description }}
+          INPUT_PRIVACY: ${{ inputs.privacy }}
+          INPUT_AUTO_UPLOAD: ${{ inputs.auto_upload }}
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_RUN_ID: ${{ github.run_id }}
