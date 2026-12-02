@@ -2,6 +2,8 @@
   "channel": "BG Career Xpress",
   "voice": "hi-IN-MadhurNeural",
   "voice_rate": "+0%",
+  "photo_voice": "hm_omega",
+  "photo_voice_speed": 0.95,
   "font": "'Noto Sans Devanagari','Noto Sans','FreeSans',sans-serif",
   "video_minutes": 30,
   "countdown_seconds": 5,
