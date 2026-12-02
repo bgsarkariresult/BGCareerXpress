@@ -25,11 +25,11 @@ sys.path.insert(0, str(Path(__file__).parent))
 from common import ROOT, save_json, sh  # noqa: E402
 
 FIELDS = ["id", "qno", "type", "question", "A", "B", "C", "D", "answer", "figure", "photo", "source", "check", "answer_photo"]
-IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp"}
+IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp"}
 WIDTH = 2400                                   # OCR के लिए पेज की चौड़ाई
 DEV = re.compile(r"[ऀ-ॿ]")
 QSTART = re.compile(r"^([\dIil|!]{1,3})\s*(?:[.…,]+$|[.…]+(?=\D))")
-ANSLINE = re.compile(r"^\W{0,2}(Ans|Sol|Soln|Solution)\b", re.I)
+ANSLINE = re.compile(r"^\W{0,2}(Ans|Sol|Soln|Solution|व्याख्या|व्याख्‍या|\w{0,2}्\w{0,2}ख्?\w?[याा]\s*[-–])", re.I)
 MARK = re.compile(r"[(（]\s*[^()\s]{1,2}\s*[)）]")
 KEYPAIR = re.compile(r"(?<!\d)(\d{1,3})\s*[.,]\s*\(\s*([a-dA-D])\s*\)")
 JUNKLINE = re.compile(r"(RRB|SSC|Shift|Exam|Telegram|@\w{4,}|Click Here|Ebooks|Practice Set)", re.I)
@@ -73,6 +73,35 @@ def runs(mask, min_len):
     return out
 
 
+def gutter_columns(im, top, bottom):
+    """बिना रेखा वाले पेज (2 या 3 कॉलम): ख़ाली खड़ी पट्टियों से कॉलम बाँटो"""
+    g = np.array(im.convert("L"))[top:bottom]
+    h, w = g.shape
+    empty = (g < 150).sum(axis=0) < h * .02
+    merged = []
+    for a, b in runs(empty, 4):                     # पतली रेखा से टूटी पट्टियाँ जोड़ो
+        if merged and a - merged[-1][1] <= 14:
+            merged[-1] = (merged[-1][0], b)
+        else:
+            merged.append((a, b))
+    gutters = [(a, b) for a, b in merged if b - a >= w * .011 and w * .2 < (a + b) / 2 < w * .8]
+    cuts = [(a + b) // 2 for a, b in gutters]
+    if len(cuts) not in (1, 2):
+        cuts = cuts[:2] if len(cuts) > 2 else []
+    edges = [0] + cuts + [w]
+    return [(edges[i], 0, edges[i + 1], im.height) for i in range(len(edges) - 1)]
+
+
+def footer_top(im):
+    """पेज के नीचे की काली पट्टी (किताब का फ़ुटर) हो तो उसकी शुरुआत"""
+    g = np.array(im.convert("L"))
+    h, w = g.shape
+    dark = (g < 90).mean(axis=1) > .25
+    for a, b in runs(dark[int(h * .85):], 12):
+        return int(h * .85) + a - 4
+    return h
+
+
 def find_columns(im):
     """दो कॉलम के बीच की खड़ी रेखा ढूँढता है। उसकी लंबाई से ही फ़ोन के बटन/हेडर अपने आप कट जाते हैं।
     लौटाता है: [(x0, y0, x1, y1), ...] पढ़ने के क्रम में"""
@@ -86,8 +115,8 @@ def find_columns(im):
         band[:, s:] |= dark[:, lo:hi - s]
     best = max(range(band.shape[1]), key=lambda i: sum(b - a for a, b in runs(band[:, i], int(w * .12))))
     segs = runs(band[:, best], int(w * .12))
-    if not segs:
-        return [(0, 0, w, h)]
+    if not segs or sum(b - a for a, b in segs) < h * .3:      # साफ़ बीच की रेखा नहीं -> खाली पट्टियाँ
+        return gutter_columns(im, int(h * .15), h)
     x = lo + best - 1
     boxes = []
     for a, b in segs:
@@ -159,7 +188,8 @@ def split_blocks(col):
         m = QSTART.match(ln[0]["t"])
         if m and ln[0]["x"] < left + col.width * .1:
             g = m.group(1)
-            if re.search(r"\d", g) or (len(g) >= 2 and set(g) <= set("Iil|!")):
+            near_edge = ln[0]["x"] < left + col.width * .06      # अकेला "l." = 1, पर रोमन "I." (अंदर की ओर) नहीं
+            if re.search(r"\d", g) or (set(g) <= set("Iil|!") and (len(g) >= 2 or near_edge)):
                 starts.append((i, int(g.translate(str.maketrans("Iil|!", "11111")))))
     blocks = []
     for k, (i, n) in enumerate(starts):
@@ -186,8 +216,22 @@ def fix_numbers(nums):
     return [(n, near(i, i - 1) or near(i, i + 1)) for i, n in enumerate(nums)]
 
 
-def read_ans_letter(col, ln):
-    x0 = max(0, min(w["x"] for w in ln) - 6)
+def find_answer(col, tail):
+    """उत्तर-बॉक्स की पंक्तियों में कहीं भी 'Ans. (d)' ढूँढो (बाएँ या दाएँ किनारे पर)"""
+    letter = None
+    for ln in tail:
+        found = re.findall(r"Ans\W{0,4}\(\s*([a-dA-D])\s*\)", line_text(ln), re.I)
+        if found:
+            letter = found[-1].upper()
+            continue
+        w = next((w for w in ln if re.match(r"Ans\b", w["t"], re.I)), None)
+        if w:
+            letter = read_ans_letter(col, ln, w["x"]) or letter
+    return letter
+
+
+def read_ans_letter(col, ln, x=None):
+    x0 = max(0, (min(w["x"] for w in ln) if x is None else x) - 6)
     y0 = max(0, min(w["y"] for w in ln) - 8)
     y1 = max(w["y"] + w["h"] for w in ln) + 8
     crop = col.crop((x0, y0, min(col.width, x0 + 330), y1))
@@ -207,18 +251,22 @@ def parse_question(n, lines, col, y0, y1):
     for i, ln in enumerate(lines):
         t = line_text(ln)
         if i and ANSLINE.match(t):
-            m = re.match(r"^\W{0,2}Ans\W{0,4}\(\s*([a-dA-D])\s*\)", t, re.I)
-            if m:
-                ans = m.group(1).upper()
-            else:                       # (d) को OCR (0) पढ़ ले तो सिर्फ़ उस छोटे हिस्से को दोबारा पढ़ो
-                ans = read_ans_letter(col, ln)
+            ans = find_answer(col, lines[i:])
             end_y = max(y0 + 10, min(w["y"] for w in ln) - 8)
             ans_y = max(0, min(w["y"] for w in ln) - 6)
             lines = lines[:i]
             break
+    if ans is None:                     # बॉक्स की शुरुआत का शब्द बिगड़ा हो तब भी "Ans. (x)" कहीं भी ढूँढो
+        ans = find_answer(col, lines[1:])
+        if ans is not None and ans_y is None:        # बॉक्स की शुरुआत का शब्द न मिले: आख़िरी विकल्प-पंक्ति के बाद से बॉक्स
+            marked = [i for i, l in enumerate(lines) if i and MARK.search(line_text(l)) and not re.search(r"Ans", line_text(l))]
+            if marked and marked[-1] + 1 < len(lines):
+                j = marked[-1] + 1
+                top = min(w["y"] for w in lines[j])
+                end_y, ans_y, lines = max(y0 + 10, top - 8), max(0, top - 6), lines[:j]
     lines = [l for i, l in enumerate(lines) if i == 0 or not JUNKLINE.search(line_text(l))]
-    if len(MARK.findall(" ".join(line_text(l) for l in lines))) not in (4, 8):
-        ans = None                      # ब्लॉक में दो प्रश्न मिल गए हो सकते हैं
+    if len(MARK.findall(" ".join(line_text(l) for l in lines))) > 8:
+        ans = None                      # ब्लॉक में दो से ज़्यादा प्रश्न मिल गए हो सकते हैं
     words = [w for l in lines for w in l]
     opt_i = next((i for i, l in enumerate(lines) if i and re.match(r"^[(（]\s*[aA3अ4]\s*[)）]", line_text(l))), None)
     stem_lines = lines[:opt_i] if opt_i is not None else lines
@@ -330,10 +378,21 @@ def process_page(page, tag, outdir):
     key = read_key(page)
     if key:
         return [], key
+    page = page.crop((0, 0, page.width, footer_top(page)))
     found = []
     for x0, y0, x1, y1 in find_columns(page):
-        col = page.crop((x0, y0, x1, y1))
-        _, blocks = split_blocks(col)
+        col = page.crop((x0, y0, x1, min(y1, page.height)))
+        pre, blocks = split_blocks(col)
+        # पिछले कॉलम के आख़िरी प्रश्न की व्याख्या/उत्तर इस कॉलम के ऊपर से शुरू हो सकता है
+        k = next((i for i, l in enumerate(pre) if ANSLINE.match(line_text(l))), None)
+        if k is not None and found and not found[-1]["answer_photo"] and not found[-1]["answer"]:
+            end = blocks[0][2] if blocks else col.height
+            top = max(0, min(w["y"] for w in pre[k]) - 6)
+            prev = found[-1]
+            prev["answer"] = find_answer(col, pre[k:]) or ""
+            if end - top > 40:
+                prev["answer_photo"] = prev["photo"].replace(".png", "_qa.png")
+                side_by_side(prev.pop("qimg"), trim(col.crop((0, top, col.width, end)))).save(outdir / prev["answer_photo"])
         for (_, lines, a, b), (n, sure) in zip(blocks, fix_numbers(x[0] for x in blocks)):
             q = parse_question(n, lines, col, a, b)
             if not sure:
@@ -345,8 +404,10 @@ def process_page(page, tag, outdir):
             q["photo"] = f"img/{name}.png"
             qimg = trim(col.crop(q.pop("box")))
             qimg.save(outdir / q["photo"])
+            q["qimg"] = qimg
             abox = q.pop("abox")
             q["answer_photo"] = ""
+            q["answer"] = q["answer"] or ""
             if abox:                      # पेज पर प्रश्न के नीचे छपा "Ans. (d): ..." वाला उत्तर-बॉक्स
                 q["answer_photo"] = f"img/{name}_qa.png"
                 side_by_side(qimg, trim(col.crop(abox))).save(outdir / q["answer_photo"])
@@ -365,7 +426,13 @@ def page_images(src):
     natural = lambda p: [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", p.name)]
     for f in sorted(src.iterdir(), key=natural):
         if f.suffix.lower() in IMAGE_EXT:
-            yield f.name, lambda f=f: Image.open(f)
+            frames = getattr(Image.open(f), "n_frames", 1)
+            for i in range(frames):
+                def load(f=f, i=i):
+                    im = Image.open(f)
+                    im.seek(i)
+                    return im.convert("RGB")
+                yield f.name if frames == 1 else f"{f.name}#f{i + 1}", load
         elif f.suffix.lower() == ".pdf":
             n = int(re.search(r"^Pages:\s+(\d+)", sh(["pdfinfo", str(f)]), re.M).group(1))
             for p in range(1, n + 1):
@@ -409,7 +476,7 @@ def extract_set(name):
         for q in found:
             rows.append(dict(id=str(next_id), qno=str(q["qno"]), type="photo" if q["why"] else "text",
                              question=q["question"], A=q["opts"][0], B=q["opts"][1], C=q["opts"][2], D=q["opts"][3],
-                             answer=q["answer"] or "", figure=q["figure"], photo=q["photo"], source=source,
+                             answer=q["answer"], figure=q["figure"], photo=q["photo"], source=source,
                              answer_photo=q["answer_photo"],
                              check=" ".join(q["why"])))
             next_id += 1
