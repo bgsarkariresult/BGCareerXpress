@@ -60,7 +60,9 @@ def answer_speech(r):
 def slide(r, index, total, setdir, channel, font, state, timer):
     ans = r["answer"].upper()
     uri = lambda rel: (setdir / rel).resolve().as_uri()
-    if r["type"] == "photo":
+    if state == "ans" and r.get("answer_photo"):      # प्रश्न + उसके नीचे पेज का उत्तर-बॉक्स
+        body = f'<div class="mid"><img class="fill" src="{uri(r["answer_photo"])}"></div>'
+    elif r["type"] == "photo":
         body = f'<div class="mid"><img class="fill" src="{uri(r["photo"])}"></div>'
     else:
         size = 58 if len(r["question"]) < 120 else 46 if len(r["question"]) < 240 else 36

@@ -24,11 +24,11 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 from common import ROOT, save_json, sh  # noqa: E402
 
-FIELDS = ["id", "qno", "type", "question", "A", "B", "C", "D", "answer", "figure", "photo", "source", "check"]
+FIELDS = ["id", "qno", "type", "question", "A", "B", "C", "D", "answer", "figure", "photo", "source", "check", "answer_photo"]
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 WIDTH = 2400                                   # OCR के लिए पेज की चौड़ाई
 DEV = re.compile(r"[ऀ-ॿ]")
-QSTART = re.compile(r"^([\dIl|]{1,3})\s*(?:[.…,]+$|[.…]+(?=\D))")
+QSTART = re.compile(r"^([\dIil|!]{1,3})\s*(?:[.…,]+$|[.…]+(?=\D))")
 ANSLINE = re.compile(r"^\W{0,2}(Ans|Sol|Soln|Solution)\b", re.I)
 MARK = re.compile(r"[(（]\s*[^()\s]{1,2}\s*[)）]")
 KEYPAIR = re.compile(r"(?<!\d)(\d{1,3})\s*[.,]\s*\(\s*([a-dA-D])\s*\)")
@@ -153,12 +153,14 @@ def split_blocks(col):
     """एक कॉलम -> (पहले प्रश्न से पहले की पंक्तियाँ, [(qno, lines, y0, y1)])"""
     lines = ocr(col)
     starts = []
+    xs = sorted(ln[0]["x"] for ln in lines)
+    left = xs[len(xs) // 20] if xs else 0           # कॉलम का असली बायाँ किनारा (मार्जिन के बाद)
     for i, ln in enumerate(lines):
         m = QSTART.match(ln[0]["t"])
-        if m and ln[0]["x"] < col.width * .13:
-            num = m.group(1).translate(str.maketrans("Il|", "111"))
-            if re.search(r"\d", m.group(1)):
-                starts.append((i, int(num)))
+        if m and ln[0]["x"] < left + col.width * .1:
+            g = m.group(1)
+            if re.search(r"\d", g) or (len(g) >= 2 and set(g) <= set("Iil|!")):
+                starts.append((i, int(g.translate(str.maketrans("Iil|!", "11111")))))
     blocks = []
     for k, (i, n) in enumerate(starts):
         j = starts[k + 1][0] if k + 1 < len(starts) else len(lines)
@@ -178,21 +180,40 @@ def fix_numbers(nums):
         nxt_ok = i + 1 == len(nums) or nums[i + 1] == want + 1
         if nums[i] != want and nxt_ok and (exp.startswith(got) or exp.endswith(got)):
             nums[i] = want
+        elif nums[i] < nums[i - 1] and int("1" + got) > nums[i - 1] and int("1" + got) - nums[i - 1] <= 6:
+            nums[i] = int("1" + got)            # पहला अंक 1 छूट गया (5 -> 15)
     near = lambda i, j: 0 <= j < len(nums) and nums[j] - nums[i] == j - i
     return [(n, near(i, i - 1) or near(i, i + 1)) for i, n in enumerate(nums)]
+
+
+def read_ans_letter(col, ln):
+    x0 = max(0, min(w["x"] for w in ln) - 6)
+    y0 = max(0, min(w["y"] for w in ln) - 8)
+    y1 = max(w["y"] + w["h"] for w in ln) + 8
+    crop = col.crop((x0, y0, min(col.width, x0 + 330), y1))
+    crop = crop.resize((crop.width * 2, crop.height * 2), Image.LANCZOS)
+    with tempfile.NamedTemporaryFile(suffix=".png") as f:
+        crop.save(f.name)
+        t = sh(["tesseract", f.name, "stdout", "-l", "eng", "--psm", "7", "-c",
+                "tessedit_char_whitelist=Ans.:()abcdABCD "]).strip()
+    m = re.search(r"\(\s*([a-dA-D])\s*\)", t)
+    return m.group(1).upper() if m else None
 
 
 def parse_question(n, lines, col, y0, y1):
     heights = [w["h"] for l in lines for w in l if w["c"] > 60]
     line_h = statistics.median(heights) if heights else 40
-    ans, end_y = None, y1
+    ans, end_y, ans_y = None, y1, None
     for i, ln in enumerate(lines):
         t = line_text(ln)
         if i and ANSLINE.match(t):
             m = re.match(r"^\W{0,2}Ans\W{0,4}\(\s*([a-dA-D])\s*\)", t, re.I)
             if m:
                 ans = m.group(1).upper()
+            else:                       # (d) को OCR (0) पढ़ ले तो सिर्फ़ उस छोटे हिस्से को दोबारा पढ़ो
+                ans = read_ans_letter(col, ln)
             end_y = max(y0 + 10, min(w["y"] for w in ln) - 8)
+            ans_y = max(0, min(w["y"] for w in ln) - 6)
             lines = lines[:i]
             break
     lines = [l for i, l in enumerate(lines) if i == 0 or not JUNKLINE.search(line_text(l))]
@@ -265,7 +286,8 @@ def parse_question(n, lines, col, y0, y1):
            for w in stem_words + opt_words):
         why.append("unclear_words")
     return dict(qno=n, question=stem, opts=(opts + [""] * 4)[:4], answer=ans, fig=fig, why=why,
-                box=(0, y0, col.width, end_y))
+                box=(0, y0, col.width, end_y),
+                abox=(0, ans_y, col.width, y1) if ans_y is not None and y1 - ans_y > 40 else None)
 
 
 def trim(im):
@@ -275,6 +297,21 @@ def trim(im):
         return im
     return im.crop((max(0, int(xs.min()) - 14), max(0, int(ys.min()) - 14),
                     min(im.width, int(xs.max()) + 14), min(im.height, int(ys.max()) + 14)))
+
+
+def side_by_side(qimg, aimg):
+    """प्रश्न और उसका उत्तर-बॉक्स: चौड़ी तस्वीर हो तो ऊपर-नीचे, लंबी हो तो अगल-बगल"""
+    gap = 30
+    stacked = (max(qimg.width, aimg.width), qimg.height + aimg.height + gap)
+    if stacked[1] <= stacked[0] * 1.0:
+        out = Image.new("RGB", stacked, "white")
+        out.paste(qimg, (0, 0))
+        out.paste(aimg, (0, qimg.height + gap))
+    else:
+        out = Image.new("RGB", (qimg.width + aimg.width + gap, max(qimg.height, aimg.height)), "white")
+        out.paste(qimg, (0, 0))
+        out.paste(aimg, (qimg.width + gap, 0))
+    return out
 
 
 def read_key(page):
@@ -306,7 +343,13 @@ def process_page(page, tag, outdir):
                 continue
             name = f"{tag}_{len(found) + 1:02d}_q{n}"
             q["photo"] = f"img/{name}.png"
-            trim(col.crop(q.pop("box"))).save(outdir / q["photo"])
+            qimg = trim(col.crop(q.pop("box")))
+            qimg.save(outdir / q["photo"])
+            abox = q.pop("abox")
+            q["answer_photo"] = ""
+            if abox:                      # पेज पर प्रश्न के नीचे छपा "Ans. (d): ..." वाला उत्तर-बॉक्स
+                q["answer_photo"] = f"img/{name}_qa.png"
+                side_by_side(qimg, trim(col.crop(abox))).save(outdir / q["answer_photo"])
             fig = q.pop("fig")
             q["figure"] = ""
             if fig and not q["why"]:
@@ -367,6 +410,7 @@ def extract_set(name):
             rows.append(dict(id=str(next_id), qno=str(q["qno"]), type="photo" if q["why"] else "text",
                              question=q["question"], A=q["opts"][0], B=q["opts"][1], C=q["opts"][2], D=q["opts"][3],
                              answer=q["answer"] or "", figure=q["figure"], photo=q["photo"], source=source,
+                             answer_photo=q["answer_photo"],
                              check=" ".join(q["why"])))
             next_id += 1
         state["done"].append(source)
