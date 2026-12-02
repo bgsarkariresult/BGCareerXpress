@@ -24,7 +24,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 from common import ROOT, save_json, sh  # noqa: E402
 
-FIELDS = ["id", "qno", "type", "question", "A", "B", "C", "D", "answer", "figure", "photo", "source", "check", "answer_photo"]
+FIELDS = ["id", "qno", "type", "question", "A", "B", "C", "D", "answer", "figure", "photo", "source", "check", "answer_photo", "speech"]
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp"}
 WIDTH = 2400                                   # OCR के लिए पेज की चौड़ाई
 DEV = re.compile(r"[ऀ-ॿ]")
@@ -36,7 +36,7 @@ JUNKLINE = re.compile(r"(RRB|SSC|Shift|Exam|Telegram|@\w{4,}|Click Here|Ebooks|P
 
 
 # ---------------- OCR ----------------
-def ocr(img, lang="hin+eng", psm=6):
+def tsv_words(img, lang, psm=6):
     with tempfile.NamedTemporaryFile(suffix=".png") as f:
         img.save(f.name)
         out = sh(["tesseract", f.name, "stdout", "-l", lang, "--psm", str(psm), "tsv"])
@@ -48,10 +48,65 @@ def ocr(img, lang="hin+eng", psm=6):
             continue
         groups.setdefault(tuple(r[2:5]), []).append(
             dict(x=int(r[6]), y=int(r[7]), w=int(r[8]), h=int(r[9]), c=float(r[10]), t=r[11].strip()))
-    lines = []
-    for ws in groups.values():
+    return list(groups.values())
+
+
+def overlap(a, b):
+    w = min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"])
+    h = min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"])
+    if w <= 0 or h <= 0:
+        return 0.0
+    return w * h / min(a["w"] * a["h"], b["w"] * b["h"])
+
+
+def boxed(words, x0, x1, y0, y1):
+    got = [w for w in words if x0 <= w["x"] + w["w"] / 2 <= x1 and y0 <= w["y"] + w["h"] / 2 <= y1]
+    return sorted(got, key=lambda w: w["x"])
+
+
+def refine(p1, eng, hin):
+    """ढाँचा (प्रश्न-क्रमांक, विकल्प के निशान, Ans.) मिले-जुले मोड से; बिगड़े शब्द सुधारो:
+    अंग्रेज़ी शब्द अंग्रेज़ी-मोड से, हिंदी शब्द हिंदी-मोड से - हर शब्द की जगह देखकर।"""
+    E = [w for ws in eng for w in ws if not DEV.search(w["t"])]
+    H = [w for ws in hin for w in ws if DEV.search(w["t"])]
+    eng_good = lambda w: (len(re.sub(r"[^A-Za-z]", "", w["t"])) >= 3 and w["c"] >= 80)
+    for ws in p1:
+        for w in ws:
+            t = w["t"]
+            x0, x1, y0, y1 = w["x"], w["x"] + w["w"], w["y"], w["y"] + w["h"]
+            if "/" in t and len(t) > 2:                        # "English/हिंदी" एक ही शब्द में जुड़े हों
+                left, right = t.split("/", 1)
+                cut = x0 + w["w"] * (len(left) + 1) / len(t)
+                e = [g for g in boxed(E, x0 - 4, cut + 8, y0, y1) if eng_good(g) or g["c"] >= 70]
+                h = boxed(H, cut - 6, x1 + 4, y0, y1)
+                if e and re.search(r"[A-Za-z]{3,}", " ".join(g["t"] for g in e)):
+                    left = " ".join(g["t"].rstrip("/") for g in e)
+                if h:
+                    right = " ".join(g["t"] for g in h)
+                w["t"] = left + "/" + right
+                continue
+            latin = bool(re.search(r"[A-Za-z]", t))
+            if not DEV.search(t) and latin and w["c"] >= 80:    # साफ़ अंग्रेज़ी शब्द: जैसा है वैसा
+                continue
+            e = [g for g in boxed(E, x0 - 3, x1 + 3, y0, y1) if eng_good(g)]
+            if e and w["c"] < 88 and (DEV.search(t) or latin):  # अंग्रेज़ी शब्द हिंदी कचरा बन गया
+                w["t"], w["c"] = " ".join(g["t"] for g in e), max(g["c"] for g in e)
+                continue
+            h = boxed(H, x0, x1, y0, y1)
+            new = " ".join(g["t"] for g in h)
+            if h and (DEV.search(t) or latin or w["c"] < 70):   # हिंदी शब्द अंग्रेज़ी कचरा बन गया / कमज़ोर था
+                c2 = sum(g["c"] for g in h) / len(h)
+                if latin or c2 > w["c"] + 3:
+                    w["t"], w["c"] = new, c2
+    return p1
+
+
+def ocr(img, lang="hin+eng", psm=6):
+    lines = tsv_words(img, lang, psm)
+    if lang == "hin+eng":
+        lines = refine(lines, tsv_words(img, "eng", psm), tsv_words(img, "hin", psm))
+    for ws in lines:
         ws.sort(key=lambda w: w["x"])
-        lines.append(ws)
     lines.sort(key=lambda l: min(w["y"] for w in l))
     return lines
 
@@ -138,11 +193,42 @@ def clean(s):
     return fix_digits(s)
 
 
+SPOKEN = ["ए", "बी", "सी", "डी"]
+
+
+def hindi_tokens(text, min_len=1):
+    """आवाज़ के लिए सिर्फ़ साफ़ हिंदी शब्द/अंक: अंग्रेज़ी कचरा और टूटे चिह्न छोड़ दो"""
+    out = []
+    for t in text.split():
+        t = t.strip("()[]{}|_~^<>\"'“”‘’")
+        if not t or re.search(r"[A-Za-z]", t):
+            continue
+        if DEV.search(t) or re.fullmatch(r"[\d.,%/-]+", t):
+            out.append(t)
+    return out if len(out) >= min_len else []
+
+
+def build_speech(stem_words, opts):
+    stem = " ".join(w["t"] for w in stem_words if w["c"] >= 45 and hindi_tokens(w["t"]))
+    stem = " ".join(hindi_tokens(stem))
+    if len(stem.split()) < 3:
+        return ""
+    parts = []
+    for i, o in enumerate(opts):
+        right = o.rsplit("/", 1)[-1] if "/" in o else o
+        words = hindi_tokens(right) or hindi_tokens(o)
+        while words and re.fullmatch(r"\d", words[0]) and len(words) > 1:     # शुरू का अकेला अंक = बिगड़ा "(a)"
+            words = words[1:]
+        text = " ".join(words) if words else o.split("/", 1)[0].strip()      # सिर्फ़ अंग्रेज़ी विकल्प: "/" के बाद का कचरा हटाओ
+        parts.append(f"विकल्प {SPOKEN[i]}, {text}।")
+    return f"{stem} " + " ".join(parts)
+
+
 def hindi_part(opt):
     """'English text/ हिंदी' जैसे विकल्प में हिंदी वाला हिस्सा लो"""
     if "/" in opt:
         left, right = opt.split("/", 1)
-        if DEV.search(right) and not DEV.search(left) and len(re.findall(r"[A-Za-z]{3,}", left)) >= 2:
+        if DEV.search(right) and not DEV.search(left) and re.search(r"[A-Za-z]{3,}", left):
             return right.strip()
     return opt
 
@@ -333,7 +419,7 @@ def parse_question(n, lines, col, y0, y1):
     if any(w["c"] < 55 and re.search(r"\w", w["t"]) and not in_fig(w) and not MARK.fullmatch(w["t"])
            for w in stem_words + opt_words):
         why.append("unclear_words")
-    return dict(qno=n, question=stem, opts=(opts + [""] * 4)[:4], answer=ans, fig=fig, why=why,
+    return dict(qno=n, question=stem, speech=build_speech(stem_words, opts) if len(opts) == 4 and all(opts) else "", opts=(opts + [""] * 4)[:4], answer=ans, fig=fig, why=why,
                 box=(0, y0, col.width, end_y),
                 abox=(0, ans_y, col.width, y1) if ans_y is not None and y1 - ans_y > 40 else None)
 
@@ -477,7 +563,7 @@ def extract_set(name):
             rows.append(dict(id=str(next_id), qno=str(q["qno"]), type="photo" if q["why"] else "text",
                              question=q["question"], A=q["opts"][0], B=q["opts"][1], C=q["opts"][2], D=q["opts"][3],
                              answer=q["answer"], figure=q["figure"], photo=q["photo"], source=source,
-                             answer_photo=q["answer_photo"],
+                             answer_photo=q["answer_photo"], speech=q["speech"],
                              check=" ".join(q["why"])))
             next_id += 1
         state["done"].append(source)

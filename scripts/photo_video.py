@@ -46,6 +46,8 @@ def speakable(t):
 
 def question_speech(r):
     if r["type"] == "photo":
+        if r.get("speech"):            # तस्वीर वाले प्रश्न में भी साफ़ पढ़ा गया हिंदी पाठ (CSV के speech कॉलम में सुधार सकते हैं)
+            return speakable(r["speech"])
         return "स्क्रीन पर दिए गए प्रश्न को ध्यान से देखिए।"
     opts = " ".join(f"विकल्प {SPOKEN[i]}, {speakable(r[k])}।" for i, k in enumerate(L))
     return f"{speakable(r['question'])} {opts}"
