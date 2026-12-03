@@ -7,13 +7,16 @@ on:
       - 'quiz/*.txt'
   workflow_dispatch:
     inputs:
-      text_file:
-        description: "quiz/ में रखी TXT फ़ाइल"
-        required: true
+      pasted_text:
+        description: "यहाँ प्रश्न सीधे Copy-Paste करें (TXT फ़ाइल की जरूरत नहीं)"
+        required: false
         type: string
-        default: "quiz/sample.txt"
+      text_file:
+        description: "या quiz/ में रखी TXT फ़ाइल का path दें"
+        required: false
+        type: string
       title:
-        description: "Video Title (खाली छोड़ें तो TXT की पहली लाइन)"
+        description: "Video Title (खाली छोड़ें तो टेक्स्ट की पहली non-empty लाइन)"
         required: false
         type: string
       description:
@@ -90,10 +93,11 @@ jobs:
           test -s models/kokoro-v1.0.onnx
           test -s models/voices-v1.0.bin
 
-      - name: Parse TXT and apply Actions settings
+      - name: Prepare pasted text or select TXT and apply Actions settings
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_TEXT_FILE: ${{ inputs.text_file }}
+          INPUT_PASTED_TEXT: ${{ inputs.pasted_text }}
           INPUT_TITLE: ${{ inputs.title }}
           INPUT_DESCRIPTION: ${{ inputs.description }}
           INPUT_DURATION: ${{ inputs.duration }}
@@ -101,16 +105,25 @@ jobs:
           set -euo pipefail
           if [ "$EVENT_NAME" = "push" ]; then
             TEXT_FILE="$(git diff --name-only --diff-filter=ACM "${{ github.event.before }}" "${{ github.sha }}" -- 'quiz/*.txt' | head -n 1)"
+          elif [ -n "${INPUT_PASTED_TEXT//[[:space:]]/}" ]; then
+            TEXT_FILE="quiz/_pasted-${GITHUB_RUN_ID}.txt"
+            python - <<'PY'
+          import os
+          from pathlib import Path
+          p = Path(os.environ["TEXT_FILE"])
+          p.parent.mkdir(parents=True, exist_ok=True)
+          p.write_text(os.environ["INPUT_PASTED_TEXT"], encoding="utf-8")
+          PY
           else
             TEXT_FILE="$INPUT_TEXT_FILE"
           fi
-          case "$TEXT_FILE" in quiz/*.txt) ;; *) echo "फ़ाइल quiz/ के अंदर .txt होनी चाहिए"; exit 1;; esac
+          case "$TEXT_FILE" in quiz/*.txt) ;; *) echo "प्रश्न Paste करें या quiz/ के अंदर .txt फ़ाइल चुनें"; exit 1;; esac
           test -f "$TEXT_FILE" || { echo "TXT फ़ाइल नहीं मिली: $TEXT_FILE"; exit 1; }
           BASE="$(basename "$TEXT_FILE" .txt)"
           JOB="$(printf '%s' "$BASE" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_-]/_/g' | cut -c1-50)"
           test -n "$JOB"
+          export JOB INPUT_TITLE INPUT_DESCRIPTION INPUT_DURATION TEXT_FILE
           python scripts/parse_quiz_text.py "$TEXT_FILE" "$JOB"
-          export JOB INPUT_TITLE INPUT_DESCRIPTION INPUT_DURATION
           python - <<'PY'
           import json, os, pathlib
           root = pathlib.Path(".")
