@@ -195,9 +195,12 @@ def slide_html(q, state, timer, cfg, total):
         return (f'<!doctype html><meta charset="utf-8"><style>{css(cfg)}</style><div class="s">{top}'
                 f'<div class="q" style="font-size:54px;margin-top:90px">व्याख्या</div>'
                 f'<div class="exp" style="font-size:48px;margin-top:35px">{explanation}</div>{wm}</div>')
+    exp = ""
+    if state == "ans" and q.get("exp") and not cfg.get("_hybrid_voice"):
+        exp = f'<div class="exp"><b>सही उत्तर: ({L[ans]})</b><br>{html.escape(q["exp"])}</div>'
     stem = html.escape(q["q"]).replace("\\n", "<br>")
     return (f'<!doctype html><meta charset="utf-8"><style>{css(cfg)}</style><div class="s">{top}'
-            f'<div class="q" style="font-size:{size}px">{stem}</div><div class="opts{" one" if long else ""}">{opts}</div>{tm}{wm}</div>')
+            f'<div class="q" style="font-size:{size}px">{stem}</div><div class="opts{" one" if long else ""}">{opts}</div>{exp}{tm}{wm}</div>')
 
 
 def title_html(cfg, a, b):
@@ -382,6 +385,8 @@ def main():
                 at = f"सही उत्तर है विकल्प {L[q['ans']]}"
                 if (q["mode"] == "text" or reads_aloud(q, cfg)) and q["opts"][q["ans"]]:
                     at += f", {speakable(q['opts'][q['ans']])}"
+                if q.get("exp") and not cfg.get("_hybrid_voice"):
+                    at += f"। {speakable(q['exp'])}"
             aa = make_audio(at, work / f"q{n}_a.mp3", cfg, args.no_tts)
             ad = max(duration(aa) + 1.5, 4.0)
             af = work / f"q{n}_a.mp4"
@@ -391,7 +396,7 @@ def main():
                 "-map", "0:v", "-map", "[a]", "-t", f"{ad:.2f}", *ENC, str(af)])
             segs.append(af)
             t += ad
-            if q.get("exp"):
+            if q.get("exp") and cfg.get("_hybrid_voice"):
                 et = speakable(q["exp"])
                 ea = make_audio(et, work / f"q{n}_exp.mp3", cfg, args.no_tts)
                 ed = max(duration(ea) + 1.5, 4.0)
