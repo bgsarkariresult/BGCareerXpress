@@ -1,7 +1,7 @@
-edge-tts
 playwright
-pillow
+edge-tts
+kokoro-onnx
+soundfile
 numpy
 google-api-python-client
 google-auth
-google-auth-oauthlib

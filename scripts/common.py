@@ -30,25 +30,3 @@ def save_json(path, data):
 
 def load_config():
     return load_json(ROOT / "config.json")
-
-
-def load_job(job_path):
-    p = Path(job_path)
-    if not p.exists():
-        p = ROOT / "jobs" / (str(job_path) if str(job_path).endswith(".json") else f"{job_path}.json")
-    job = load_json(p)
-    job.setdefault("name", p.stem)
-    return job
-
-
-def parse_range(s):
-    """'4-9' or '4,6-8' -> [4,5,...]"""
-    out = []
-    for part in str(s).split(","):
-        part = part.strip()
-        if "-" in part:
-            a, b = part.split("-")
-            out += list(range(int(a), int(b) + 1))
-        elif part:
-            out.append(int(part))
-    return out
