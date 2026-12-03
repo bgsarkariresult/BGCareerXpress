@@ -37,7 +37,7 @@ env:
   TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 
 jobs:
-  # 1) प्रश्न जाँचकर 10-10 के हिस्से बनाना
+  # 1) प्रश्न जाँचकर 5-5 के हिस्से बनाना
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -69,7 +69,7 @@ jobs:
           title, qs, warns = parse(QUIZ)
           key = job_key(QUIZ, os.environ["VOICE"], os.environ.get("TITLE", ""))
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-              n, size = len(qs), 10          # हर मशीन पर 10 प्रश्न
+              n, size = len(qs), 5           # हर मशीन पर 5 प्रश्न (व्याख्या वाले प्रश्नों में Kokoro धीमा है)
               batches = [{"id": i // size, "only": f"{i + 1}-{min(i + size, n)}"} for i in range(0, n, size)]
               f.write(f"key={key}\ncount={n}\nbatches={json.dumps(batches)}\n")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
@@ -99,7 +99,7 @@ jobs:
     continue-on-error: true
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 10
       matrix:
         batch: ${{ fromJSON(needs.plan.outputs.batches) }}
     steps:
@@ -120,7 +120,9 @@ jobs:
         with:
           path: work/${{ needs.plan.outputs.key }}
           key: quiz-${{ needs.plan.outputs.key }}-b${{ matrix.batch.id }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: quiz-${{ needs.plan.outputs.key }}-b${{ matrix.batch.id }}-
+          restore-keys: |
+            quiz-${{ needs.plan.outputs.key }}-b${{ matrix.batch.id }}-
+            quiz-${{ needs.plan.outputs.key }}-
 
       - name: Install tools
         run: |

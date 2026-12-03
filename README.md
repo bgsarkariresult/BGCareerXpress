@@ -7,7 +7,7 @@
 1. **Actions → Quiz Text to Video → Run workflow** खोलें।
 2. **quiz_text** बॉक्स में पूरे प्रश्न paste करें (Enter/लाइनें मिट जाएँ तो भी चलेगा)।
 3. **voice** में `kokoro+madhur` (default), `kokoro` (hm_omega) या `madhur` (hi-IN-MadhurNeural) चुनें।
-   `kokoro+madhur`: Kokoro रुके तो वहीं से Madhur। प्रश्न 10-10 के हिस्सों में अलग-अलग मशीनों पर बनते हैं, आख़िर में जुड़कर एक वीडियो बनता है।
+   `kokoro+madhur`: Kokoro रुके तो वहीं से Madhur। प्रश्न 5-5 के हिस्सों में अलग-अलग मशीनों पर बनते हैं, आख़िर में जुड़कर एक वीडियो बनता है।
 4. **title** खाली छोड़ें तो टेक्स्ट की पहली लाइन वीडियो का शीर्षक बनेगी।
 5. **privacy**: `unlisted` (default), `private`, `public`, या `upload-nahi` (सिर्फ़ वीडियो फ़ाइल)।
 6. **Run workflow** दबाएँ। run की **Summary** में दिखेगा कि कितने प्रश्न पढ़े गए; वीडियो फ़ाइल **Artifacts** में भी मिलेगी।
