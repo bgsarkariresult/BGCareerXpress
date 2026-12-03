@@ -14,11 +14,36 @@ from notify import send  # noqa: E402
 
 
 def service():
+    import json
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
-    creds = Credentials(None, refresh_token=os.environ["YT_REFRESH_TOKEN"], token_uri="https://oauth2.googleapis.com/token",
-                        client_id=os.environ["YT_CLIENT_ID"], client_secret=os.environ["YT_CLIENT_SECRET"],
-                        scopes=["https://www.googleapis.com/auth/youtube.upload"])
+    scope = ["https://www.googleapis.com/auth/youtube.upload"]
+    # New JSON secrets: YT_CLIENT = downloaded OAuth client JSON; YT_TOKEN = token/credentials JSON.
+    if os.environ.get("YT_CLIENT") and os.environ.get("YT_TOKEN"):
+        client_data = json.loads(os.environ["YT_CLIENT"])
+        token_data = json.loads(os.environ["YT_TOKEN"])
+        client = client_data.get("installed") or client_data.get("web") or client_data
+        token = token_data.get("credentials", token_data)
+        creds = Credentials(
+            token=token.get("token") or token.get("access_token"),
+            refresh_token=token.get("refresh_token"),
+            token_uri=token.get("token_uri") or client.get("token_uri") or "https://oauth2.googleapis.com/token",
+            client_id=token.get("client_id") or client.get("client_id"),
+            client_secret=token.get("client_secret") or client.get("client_secret"),
+            scopes=token.get("scopes") or scope
+        )
+        if not creds.refresh_token or not creds.client_id or not creds.client_secret:
+            raise RuntimeError("YT_CLIENT और YT_TOKEN JSON में OAuth client और refresh_token की जानकारी पूरी नहीं है।")
+    else:
+        required = ("YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN")
+        missing = [k for k in required if not os.environ.get(k)]
+        if missing:
+            raise RuntimeError("YouTube secrets missing: " + ", ".join(missing) +
+                               " (या YT_CLIENT और YT_TOKEN JSON secrets दें)")
+        creds = Credentials(None, refresh_token=os.environ["YT_REFRESH_TOKEN"],
+                            token_uri="https://oauth2.googleapis.com/token",
+                            client_id=os.environ["YT_CLIENT_ID"], client_secret=os.environ["YT_CLIENT_SECRET"],
+                            scopes=scope)
     return build("youtube", "v3", credentials=creds)
 
 
