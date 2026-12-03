@@ -9,7 +9,7 @@ ANSWER_RE = re.compile(r"(?is)(?:>\s*)?(?:\*\s*)?(?:सही\s*उत्तर|
 EXPL_RE = re.compile(r"(?is)(?:>\s*)?(?:\*\s*)?(?:व्याख्या|स्पष्टीकरण|explanation)\s*[:：-]\s*(.*)\Z")
 
 def clean(s):
-    return re.sub(r"\s+", " ", s).strip(" \t:-,，")
+    return re.sub(r"\s+", " ", s).strip(" \t:-,，*>")
 
 def parse_options(text):
     matches = list(OPT_RE.finditer(text))
