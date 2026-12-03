@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Paste किया हुआ क्विज़ टेक्स्ट -> प्रश्नों की सूची।
+
+GitHub Actions के text box में paste करने पर लाइनें (Enter) मिट सकती हैं, इसलिए यह parser
+लाइनों पर नहीं, निशानों पर चलता है:  1.  /  (a) a) A) (क)  /  सही उत्तर: उत्तर:  /  व्याख्या:
+
+हर प्रश्न का रूप:
+    {"n": 1, "head": "", "q": "...", "opts": [4], "ans": 0-3, "exp": "" }
+
+Usage (जाँच के लिए):  python scripts/parse_quiz.py file.txt
+"""
+import hashlib
+import json
+import re
+import sys
+
+DEV = "ऀ-ॿ"
+LETTERS = [("a", "A", "क"), ("b", "B", "ख"), ("c", "C", "ग"), ("d", "D", "घ")]
+
+ANS_RE = re.compile(r"(?:सही\s*उत्तर|सही\s*जवाब|उत्तर|जवाब|Correct\s*Answer|Answer|Ans)\s*[:：\-–]", re.I)
+EXP_RE = re.compile(r"(?:व्याख्या|स्पष्टीकरण|Explanation|Solution|हल)\s*[:：\-–]", re.I)
+Q_RE = re.compile(r"(?:प्रश्न|सवाल|Question|Q)\s*[:：\-–]", re.I)
+NUM_RE = re.compile(r"(?<![\d.,/])(\d{1,3})\s*[.)।]\s*(?!\d)")
+OPTWORD_RE = re.compile(r"(?:विकल्प|Options?)\s*[:：\-–]?\s*$", re.I)
+
+
+def _marker(i):
+    lo, up, hi = LETTERS[i]
+    return re.compile(
+        rf"\(\s*(?:{lo}|{up}|{hi})\s*\)"                          # (a) (A) (क)
+        rf"|(?<![A-Za-z]){lo}\s*\)|(?<![A-Za-z]){up}\s*[).]"      # a)  A)  A.
+        rf"|(?<![{DEV}]){hi}\s*\)"                                # क)
+    )
+
+
+MARKERS = [_marker(i) for i in range(4)]
+
+
+def clean(t):
+    t = re.sub(r"^[\s*•\-–,;|]+", "", t)
+    t = re.sub(r"[\s*•\-–,;|]+$", "", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def find_options(block):
+    """block में a,b,c,d निशानों की आखिरी पूरी शृंखला -> (start, [(s,e),...])"""
+    hits = [[(m.start(), m.end()) for m in MARKERS[i].finditer(block)] for i in range(4)]
+    for a in reversed(hits[0]):
+        chain, pos = [a], a[1]
+        for i in (1, 2, 3):
+            nxt = next((h for h in hits[i] if h[0] >= pos), None)
+            if not nxt:
+                break
+            chain.append(nxt)
+            pos = nxt[1]
+        if len(chain) == 4:
+            return chain
+    return None
+
+
+def answer_index(text, opts):
+    m = re.match(r"\s*(?:\(\s*([a-dA-Dक-घ])\s*\)|([a-dA-Dक-घ])\s*[).]|([A-Da-d])(?![A-Za-z]))", text)
+    if m:
+        ch = next(g for g in m.groups() if g)
+        for i, trio in enumerate(LETTERS):
+            if ch in trio:
+                return i
+    t = clean(text).lower()
+    if t:
+        for i, o in enumerate(opts):
+            ol = o.lower()
+            if t == ol or (len(t) > 2 and (t in ol or ol in t)):
+                return i
+    return None
+
+
+def parse(raw):
+    """-> (title, questions, warnings)"""
+    text = re.sub(r"\s+", " ", raw.replace("：", ":")).strip()
+    warnings, questions = [], []
+    ans_pos = [m for m in ANS_RE.finditer(text)]
+    if not ans_pos:
+        return clean(text[:120]), [], ["कोई 'उत्तर:' नहीं मिला — हर प्रश्न के बाद 'सही उत्तर:' या 'उत्तर:' लिखें।"]
+    nums = list(NUM_RE.finditer(text))
+
+    # पहला प्रश्न: पहले उत्तर से पहले आने वाला वह नंबर जिसके बाद a-d विकल्प हों
+    starts = []
+    first_ans = ans_pos[0].start()
+    for m in nums:
+        if m.start() < first_ans and find_options(text[m.end():first_ans]):
+            starts.append(m)
+            break
+    if not starts:
+        return clean(text[:120]), [], ["पहला प्रश्न नहीं मिला — प्रश्न '1.' जैसे नंबर से शुरू करें और 4 विकल्प (a) (b) (c) (d) दें।"]
+
+    # आगे के प्रश्न: पिछले उत्तर के बाद अगला क्रमांक (n+1)
+    while True:
+        cur = starts[-1]
+        n = int(cur.group(1))
+        cur_ans = next((a for a in ans_pos if a.start() > cur.end()), None)
+        if not cur_ans:
+            break
+        next_ans = next((a for a in ans_pos if a.start() > cur_ans.end() and
+                         any(m.start() > cur_ans.end() and m.end() < a.start() and int(m.group(1)) == n + 1 for m in nums)), None)
+        if not next_ans:
+            break
+        cands = [m for m in nums if cur_ans.end() < m.start() and m.end() < next_ans.start() and int(m.group(1)) == n + 1]
+        good = [m for m in cands if find_options(text[m.end():next_ans.start()])]
+        if not good:
+            break
+        starts.append(good[-1])
+
+    title = clean(text[:starts[0].start()])
+    for k, st in enumerate(starts):
+        end = starts[k + 1].start() if k + 1 < len(starts) else len(text)
+        block = text[st.end():end]
+        n = int(st.group(1))
+        am = ANS_RE.search(block)
+        if not am:
+            warnings.append(f"प्रश्न {n}: 'उत्तर:' नहीं मिला, छोड़ा गया")
+            continue
+        body, rest = block[:am.start()], block[am.end():]
+        em = EXP_RE.search(rest)
+        ans_text, exp = (rest[:em.start()], rest[em.end():]) if em else (rest, "")
+        chain = find_options(body)
+        if not chain:
+            warnings.append(f"प्रश्न {n}: 4 विकल्प (a)(b)(c)(d) नहीं मिले, छोड़ा गया")
+            continue
+        opts = [clean(body[chain[i][1]:(chain[i + 1][0] if i < 3 else len(body))]) for i in range(4)]
+        stem = body[:chain[0][0]]
+        stem = OPTWORD_RE.sub("", stem)
+        head = ""
+        qm = Q_RE.search(stem)
+        if qm:
+            head, stem = clean(stem[:qm.start()]), stem[qm.end():]
+        stem = clean(stem)
+        if not stem or not all(opts):
+            warnings.append(f"प्रश्न {n}: प्रश्न या कोई विकल्प खाली है, छोड़ा गया")
+            continue
+        ai = answer_index(ans_text, opts)
+        if ai is None:
+            warnings.append(f"प्रश्न {n}: उत्तर ({clean(ans_text)[:30]}) किसी विकल्प से नहीं मिला, छोड़ा गया")
+            continue
+        questions.append({"n": n, "head": head, "q": stem, "opts": opts, "ans": ai, "exp": clean(exp)})
+    return title, questions, warnings
+
+
+def job_key(text, voice, extra=""):
+    return hashlib.sha1(f"v1|{voice}|{extra}|{re.sub(r'\s+', ' ', text).strip()}".encode()).hexdigest()[:16]
+
+
+if __name__ == "__main__":
+    src = open(sys.argv[1], encoding="utf-8").read() if len(sys.argv) > 1 else sys.stdin.read()
+    t, qs, w = parse(src)
+    print(json.dumps({"title": t, "count": len(qs), "warnings": w, "questions": qs}, ensure_ascii=False, indent=2))
