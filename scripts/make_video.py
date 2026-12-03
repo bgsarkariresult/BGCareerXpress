@@ -14,11 +14,14 @@ Usage:
 import argparse
 import asyncio
 import html
+import multiprocessing
 import os
 import re
 import shutil
 import sys
+import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -34,7 +37,7 @@ REPLACE = [("²", " का वर्ग "), ("³", " का घन "), ("√", "
            ("_", " "), ("—", ", "), ("–", ", ")]
 ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-r", "30",
        "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2"]
-VOICES = {"kokoro": "Kokoro hm_omega", "madhur": "hi-IN-MadhurNeural"}
+VOICES = {"kokoro+madhur": "Kokoro, रुकने पर Madhur", "kokoro": "Kokoro hm_omega", "madhur": "hi-IN-MadhurNeural"}
 
 
 # ---------------- बोलने लायक टेक्स्ट ----------------
@@ -54,9 +57,34 @@ def speakable(t):
 
 
 # ---------------- आवाज़ ----------------
+def _kokoro_worker(conn, cfg):
+    """Kokoro अलग process में: अटके या memory भरे तो इसे बंद करके काम जारी रह सके।"""
+    voice = Voice("kokoro", cfg)
+    while True:
+        text, path = conn.recv()
+        try:
+            voice._kokoro(text, path)
+            conn.send("")
+        except Exception as e:  # noqa: BLE001
+            conn.send(f"{type(e).__name__}: {e}")
+
+
+def low_memory(min_mb=1200):
+    try:
+        for line in open("/proc/meminfo"):
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) / 1024 < min_mb
+    except OSError:
+        pass
+    return False
+
+
 class Voice:
     def __init__(self, kind, cfg, no_tts=False):
-        self.kind, self.cfg, self.no_tts, self._k = kind, cfg, no_tts, None
+        self.fallback = kind == "kokoro+madhur"
+        self.kind = "kokoro" if self.fallback else kind
+        self.cfg, self.no_tts, self._k, self._proc, self._conn = cfg, no_tts, None, None, None
+        self._kfails = 0
 
     def say(self, text, path):
         """text -> path (.wav)। असफल होने पर 3 बार कोशिश, फिर error (बिना आवाज़ का वीडियो नहीं बनेगा)।"""
@@ -68,6 +96,22 @@ class Voice:
             sh(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t",
                 f"{max(1.0, len(text) * 0.07):.2f}", str(path)])
             return path
+        if self.fallback and self.kind == "kokoro":
+            while self._kfails < 2:            # पूरे हिस्से में दूसरी बार रुकने पर Madhur
+                try:
+                    self._kokoro_guarded(text, path)
+                    if duration(path) < 0.3:
+                        raise RuntimeError("आवाज़ बहुत छोटी/खाली बनी")
+                    return path
+                except Exception as e:  # noqa: BLE001
+                    self._kfails += 1
+                    last = str(e) or "Kokoro process अचानक बंद हो गया"
+                    print(f"  Kokoro में दिक्कत ({self._kfails}/2): {last}", flush=True)
+                    self.close()
+                    path.unlink(missing_ok=True)
+            self.kind = "madhur"
+            print("🔁 Kokoro रुक गया, यहाँ से Madhur की आवाज़", flush=True)
+            notify.send(f"🔁 Kokoro रुक गया, यहाँ से Madhur की आवाज़ में काम जारी\n{last[:200]}")
         last = None
         for attempt in range(3):
             try:
@@ -82,9 +126,35 @@ class Voice:
                 last = e
                 print(f"  आवाज़ में दिक्कत (कोशिश {attempt + 1}/3): {e}", flush=True)
                 path.unlink(missing_ok=True)
-                import time
                 time.sleep(4 * (attempt + 1))
         raise RuntimeError(f"आवाज़ नहीं बनी: {last}")
+
+    def _kokoro_guarded(self, text, path):
+        if self._proc is None:
+            ctx = multiprocessing.get_context("spawn")
+            self._conn, child = ctx.Pipe()
+            self._proc = ctx.Process(target=_kokoro_worker, args=(child, self.cfg), daemon=True)
+            self._proc.start()
+            child.close()
+        self._conn.send((text, str(path)))
+        end = time.time() + float(os.environ.get("KOKORO_TIMEOUT", 300))
+        while not self._conn.poll(1):
+            if not self._proc.is_alive():
+                raise RuntimeError("Kokoro process बंद हो गया")
+            if low_memory():
+                raise RuntimeError("memory लगभग भर गई")
+            if time.time() > end:
+                raise RuntimeError("Kokoro तय समय में आवाज़ नहीं बना पाया")
+        err = self._conn.recv()
+        if err:
+            raise RuntimeError(err)
+
+    def close(self):
+        if self._proc is not None:
+            self._proc.kill()
+            self._proc.join(10)
+            self._conn.close()
+            self._proc = self._conn = None
 
     def _kokoro(self, text, path):
         import numpy as np
@@ -100,8 +170,13 @@ class Voice:
     def _edge(self, text, path):
         import edge_tts
         mp3 = path.with_suffix(".mp3")
-        asyncio.run(asyncio.wait_for(edge_tts.Communicate(
-            text, self.cfg.get("edge_voice", "hi-IN-MadhurNeural"), rate=self.cfg.get("edge_rate", "+0%")).save(str(mp3)), 120))
+        async def speak():
+            await asyncio.wait_for(edge_tts.Communicate(
+                text, self.cfg.get("edge_voice", "hi-IN-MadhurNeural"), rate=self.cfg.get("edge_rate", "+0%")).save(str(mp3)), 120)
+
+        # Playwright का अपना event loop इसी thread में चलता है, इसलिए आवाज़ अलग thread में
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pool.submit(asyncio.run, speak()).result()
         sh(["ffmpeg", "-y", "-i", str(mp3), str(path)])
         mp3.unlink(missing_ok=True)
 
@@ -310,15 +385,24 @@ def build_description(intro, stamp_lines, footer, limit=4900):
     return clip_bytes(intro + "\n".join(kept) + footer, limit)
 
 
+def batch_mode():
+    return any(a == "--only" or a.startswith("--only=") for a in sys.argv)
+
+
 def main():
     try:
         run()
     except SystemExit as e:
         if e.code not in (None, 0):
+            if batch_mode():
+                notify.send(f"⚠️ एक हिस्सा अधूरा रहा, बचे प्रश्न आख़िरी चरण में बनेंगे\n{e.code}")
+                raise
             notify.send(f"❌ BG Career Xpress: वीडियो नहीं बना\n{e.code}\n\n{notify.run_link()}")
         raise
     except Exception as e:
         traceback.print_exc()
+        if batch_mode():
+            raise
         notify.send(f"❌ BG Career Xpress: वीडियो बनाते समय गड़बड़\n{type(e).__name__}: {str(e)[:500]}\n\n"
                     f"Actions में 'Re-run all jobs' दबाएँ, जहाँ रुका था वहीं से शुरू होगा।\n{notify.run_link()}")
         raise
@@ -331,6 +415,7 @@ def run():
     ap.add_argument("--title", default="")
     ap.add_argument("--text-file")
     ap.add_argument("--no-tts", action="store_true")
+    ap.add_argument("--only", default="", help="सिर्फ़ ये प्रश्न बनाओ, जैसे 11-20 (पूरा वीडियो नहीं जोड़ेगा)")
     args = ap.parse_args()
 
     cfg = load_config()
@@ -350,36 +435,43 @@ def run():
     if not qs:
         raise SystemExit("❌ एक भी सही प्रश्न नहीं मिला। ऊपर की चेतावनी देखें।")
     total = len(qs)
+    todo, extras = qs, True
+    if args.only:
+        first, last = map(int, args.only.split("-"))
+        todo, extras = [q for q in qs if first <= q["_i"] <= last], first == 1
     print(f"📋 {title} — {total} प्रश्न, आवाज़: {VOICES[args.voice]}", flush=True)
-    ready = sum((clips / f"q{q['_i']}.mp4").exists() for q in qs)
+    ready = sum((clips / f"q{q['_i']}.mp4").exists() for q in todo)
     has_exp_n = sum(1 for q in qs if q.get("exp"))
     start = (f"🎬 BG Career Xpress: काम शुरू\n📋 {title}\n❓ {total} प्रश्न मिले (व्याख्या वाले: {has_exp_n})\n🔊 आवाज़: {VOICES[args.voice]}")
     if ready:
         start += f"\n♻️ {ready} प्रश्न पिछली बार के बने हुए हैं, वहीं से आगे"
     if warns:
         start += "\n\n⚠️ छोड़े गए:\n" + "\n".join("• " + w for w in warns[:15])
-    notify.send(start + (f"\n\n{notify.run_link()}" if notify.run_link() else ""))
-    prog = notify.send(f"⏳ वीडियो बन रहा है\n{notify.bar(ready, total)}")
+    part = f" (प्रश्न {args.only})" if args.only else ""
+    if not args.only:
+        notify.send(start + (f"\n\n{notify.run_link()}" if notify.run_link() else ""))
+    goal = len(todo)
+    prog = notify.send(f"⏳ वीडियो बन रहा है{part}\n{notify.bar(ready, goal)}")
 
     voice = Voice(args.voice, cfg, args.no_tts)
     shooter = Shooter(cfg, tmp)
     failed = []
     try:
         intro = clips / "intro.mp4"
-        if not intro.exists():
+        if extras and not intro.exists():
             ia = voice.say(f"नमस्कार! {cfg['channel']} में आपका स्वागत है। आज हम {speakable(title)} के {total} महत्वपूर्ण प्रश्न देखेंगे। "
                            "हर प्रश्न के बाद पाँच सेकंड का समय मिलेगा, उत्तर सोचिए और कमेंट में लिखिए। तो चलिए, शुरू करते हैं!", tmp / "intro.wav")
             still(shooter.shot(title_slide(cfg, title, "आज के महत्वपूर्ण प्रश्न", f"{total} प्रश्न"), tmp / "intro.png"),
                   ia, duration(ia) + 1.2, tmp / "intro_s.mp4", lead=0.5)
             (tmp / "intro_s.mp4").replace(intro)
         outro = clips / "outro.mp4"
-        if not outro.exists():
+        if extras and not outro.exists():
             oa = voice.say(cfg["outro_text"], tmp / "outro.wav")
             still(shooter.shot(title_slide(cfg, "धन्यवाद!", f"{cfg['channel']} को सब्सक्राइब करें"), tmp / "outro.png"),
                   oa, duration(oa) + 1.5, tmp / "outro_s.mp4", lead=0.4)
             (tmp / "outro_s.mp4").replace(outro)
 
-        for q in qs:
+        for q in todo:
             out = clips / f"q{q['_i']}.mp4"
             if out.exists():
                 print(f"⏭  प्रश्न {q['_i']} पहले से तैयार है", flush=True)
@@ -388,19 +480,25 @@ def run():
                 build_question(q, cfg, voice, shooter, total, tmp, out)
                 print(f"✅ प्रश्न {q['_i']}/{total} तैयार", flush=True)
                 ready += 1
-                notify.edit(prog, f"⏳ वीडियो बन रहा है\n{notify.bar(ready, total)}\n✅ अभी बना: प्रश्न {q['_i']}"
+                notify.edit(prog, f"⏳ वीडियो बन रहा है{part}\n{notify.bar(ready, goal)}\n✅ अभी बना: प्रश्न {q['_i']}"
                             + (f"\n❌ नहीं बने: {failed}" if failed else ""))
             except Exception as e:  # noqa: BLE001  एक प्रश्न अटके तो बाकी बनते रहें
                 traceback.print_exc()
                 failed.append(q["_i"])
                 print(f"❌ प्रश्न {q['_i']} नहीं बना: {e}", flush=True)
-                notify.edit(prog, f"⏳ वीडियो बन रहा है\n{notify.bar(ready, total)}\n❌ नहीं बने: {failed}")
+                notify.edit(prog, f"⏳ वीडियो बन रहा है{part}\n{notify.bar(ready, goal)}\n❌ नहीं बने: {failed}")
     finally:
         shooter.close()
+        voice.close()
 
     if failed:
         save_json(work / "status.json", {"ok": False, "failed": failed, "total": total})
         raise SystemExit(f"❌ {len(failed)} प्रश्न नहीं बने: {failed}. बाकी सब सेव हैं — workflow दोबारा चलाएँ, वहीं से शुरू होगा।")
+
+    if args.only:
+        shutil.rmtree(tmp, ignore_errors=True)
+        notify.edit(prog, f"✅ हिस्सा तैयार{part}\n{notify.bar(goal, goal)}")
+        return
 
     # पूरा वीडियो
     files = [clips / "intro.mp4"] + [clips / f"q{q['_i']}.mp4" for q in qs] + [clips / "outro.mp4"]

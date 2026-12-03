@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def sh(cmd, **kw):
     """Run a command, return stdout; raise with stderr on failure."""
+    kw.setdefault("timeout", 1800)          # अटका हुआ command हमेशा के लिए न रुके
     r = subprocess.run(cmd, capture_output=True, text=True, **kw)
     if r.returncode != 0:
         raise RuntimeError(f"command failed: {' '.join(map(str, cmd))}\n{r.stderr[-1500:]}")
