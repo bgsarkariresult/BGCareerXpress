@@ -24,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from common import ROOT, duration, load_config, save_json, sh  # noqa: E402
 from parse_quiz import parse  # noqa: E402
+import notify  # noqa: E402
 
 L = "ABCD"
 SPOKEN = ["ए", "बी", "सी", "डी"]
@@ -285,6 +286,20 @@ def mmss(sec):
 
 
 def main():
+    try:
+        run()
+    except SystemExit as e:
+        if e.code not in (None, 0):
+            notify.send(f"❌ BG Career Xpress: वीडियो नहीं बना\n{e.code}\n\n{notify.run_link()}")
+        raise
+    except Exception as e:
+        traceback.print_exc()
+        notify.send(f"❌ BG Career Xpress: वीडियो बनाते समय गड़बड़\n{type(e).__name__}: {str(e)[:500]}\n\n"
+                    f"Actions में 'Re-run all jobs' दबाएँ, जहाँ रुका था वहीं से शुरू होगा।\n{notify.run_link()}")
+        raise
+
+
+def run():
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", required=True)
     ap.add_argument("--voice", choices=list(VOICES), default="kokoro")
@@ -311,6 +326,15 @@ def main():
         raise SystemExit("❌ एक भी सही प्रश्न नहीं मिला। ऊपर की चेतावनी देखें।")
     total = len(qs)
     print(f"📋 {title} — {total} प्रश्न, आवाज़: {VOICES[args.voice]}", flush=True)
+    ready = sum((clips / f"q{q['_i']}.mp4").exists() for q in qs)
+    has_exp_n = sum(1 for q in qs if q.get("exp"))
+    start = (f"🎬 BG Career Xpress: काम शुरू\n📋 {title}\n❓ {total} प्रश्न मिले (व्याख्या वाले: {has_exp_n})\n🔊 आवाज़: {VOICES[args.voice]}")
+    if ready:
+        start += f"\n♻️ {ready} प्रश्न पिछली बार के बने हुए हैं, वहीं से आगे"
+    if warns:
+        start += "\n\n⚠️ छोड़े गए:\n" + "\n".join("• " + w for w in warns[:15])
+    notify.send(start + (f"\n\n{notify.run_link()}" if notify.run_link() else ""))
+    prog = notify.send(f"⏳ वीडियो बन रहा है\n{notify.bar(ready, total)}")
 
     voice = Voice(args.voice, cfg, args.no_tts)
     shooter = Shooter(cfg, tmp)
@@ -338,10 +362,14 @@ def main():
             try:
                 build_question(q, cfg, voice, shooter, total, tmp, out)
                 print(f"✅ प्रश्न {q['_i']}/{total} तैयार", flush=True)
+                ready += 1
+                notify.edit(prog, f"⏳ वीडियो बन रहा है\n{notify.bar(ready, total)}\n✅ अभी बना: प्रश्न {q['_i']}"
+                            + (f"\n❌ नहीं बने: {failed}" if failed else ""))
             except Exception as e:  # noqa: BLE001  एक प्रश्न अटके तो बाकी बनते रहें
                 traceback.print_exc()
                 failed.append(q["_i"])
                 print(f"❌ प्रश्न {q['_i']} नहीं बना: {e}", flush=True)
+                notify.edit(prog, f"⏳ वीडियो बन रहा है\n{notify.bar(ready, total)}\n❌ नहीं बने: {failed}")
     finally:
         shooter.close()
 
@@ -385,6 +413,9 @@ def main():
     save_json(work / "status.json", {"ok": True, "failed": [], "total": total})
     shutil.rmtree(tmp, ignore_errors=True)
     print(f"🎬 वीडियो तैयार: {final} ({mmss(duration(final))})", flush=True)
+    notify.edit(prog, f"✅ सभी {total} प्रश्न बन गए\n{notify.bar(total, total)}")
+    mb = final.stat().st_size / 1024 / 1024
+    notify.send(f"🎞 वीडियो तैयार: {mmss(duration(final))} मिनट, {mb:.0f} MB\n📌 {yt_title}")
 
 
 if __name__ == "__main__":

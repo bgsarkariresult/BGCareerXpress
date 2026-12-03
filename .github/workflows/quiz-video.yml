@@ -105,9 +105,11 @@ jobs:
           done
 
       - name: वीडियो बनाएँ
+        id: make
         run: python scripts/make_video.py --work "work/${{ steps.key.outputs.key }}" --voice "$VOICE" --title "$TITLE"
 
       - name: YouTube पर अपलोड
+        id: up
         if: inputs.privacy != 'upload-nahi'
         env:
           YT_CLIENT: ${{ secrets.YT_CLIENT }}
@@ -136,5 +138,6 @@ jobs:
           retention-days: 7
 
       - name: Telegram — गड़बड़ी की सूचना
-        if: failure()
-        run: python scripts/notify.py "❌ BG Career Xpress क्विज़ वीडियो रुक गया। Actions में 'Re-run all jobs' दबाएँ — जहाँ रुका था वहीं से शुरू होगा। ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        if: failure() && steps.make.outcome != 'failure' && steps.up.outcome != 'failure'
+        run: |
+          python scripts/notify.py "❌ BG Career Xpress: workflow शुरू होते ही रुक गया (प्रश्न नहीं पढ़े गए या tools install नहीं हुए)। Summary/log देखें: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

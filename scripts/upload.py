@@ -18,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from common import load_config, load_json, save_json  # noqa: E402
+import notify  # noqa: E402
 from notify import send  # noqa: E402
 
 def _json(name):
@@ -58,6 +59,19 @@ def credentials():
 
 
 def main():
+    try:
+        run()
+    except SystemExit as e:
+        if e.code not in (None, 0):
+            send(f"❌ YouTube अपलोड नहीं हुआ\n{e.code}\n\n{notify.run_link()}")
+        raise
+    except Exception as e:
+        send(f"❌ YouTube अपलोड में गड़बड़\n{type(e).__name__}: {str(e)[:500]}\n\n"
+             f"वीडियो सेव है — 'Re-run all jobs' दबाने पर सिर्फ़ अपलोड दोबारा होगा।\n{notify.run_link()}")
+        raise
+
+
+def run():
     ap = argparse.ArgumentParser()
     ap.add_argument("work")
     ap.add_argument("--privacy", default="")
@@ -82,11 +96,16 @@ def main():
                              media_body=MediaFileUpload(m["file"], chunksize=8 * 1024 * 1024, resumable=True, mimetype="video/mp4"))
     resp, tries = None, 0
     print(f"⬆️  अपलोड ({privacy}): {m['title']}", flush=True)
+    mid, last = send(f"⬆️ YouTube पर अपलोड शुरू ({privacy})\n{notify.bar(0, 100)}%"), 0
     while resp is None:
         try:
             status, resp = req.next_chunk()
             if status:
-                print(f"  {int(status.progress() * 100)}%", flush=True)
+                pct = int(status.progress() * 100)
+                print(f"  {pct}%", flush=True)
+                if pct - last >= 20:
+                    last = pct
+                    notify.edit(mid, f"⬆️ YouTube पर अपलोड हो रहा है ({privacy})\n{notify.bar(pct, 100)}%")
         except HttpError as e:
             if e.resp.status in (500, 502, 503, 504) and tries < 8:
                 tries += 1
@@ -97,6 +116,7 @@ def main():
     url = f"https://youtu.be/{vid}"
     save_json(done_f, {"video_id": vid, "url": url, "privacy": privacy})
     print("✅ अपलोड हो गया:", url, flush=True)
+    notify.edit(mid, f"⬆️ अपलोड पूरा\n{notify.bar(100, 100)}%")
     if m.get("thumbnail") and Path(m["thumbnail"]).exists():
         try:
             yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(m["thumbnail"])).execute()
