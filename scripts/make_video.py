@@ -298,7 +298,7 @@ def main():
     title, qs, warns = parse(raw)
     title = args.title.strip() or title or cfg.get("default_title", "महत्वपूर्ण प्रश्न")
     cfg["_title"] = title
-    work = Path(args.work)
+    work = Path(args.work).resolve()
     clips, tmp = work / "clips", work / "tmp"
     clips.mkdir(parents=True, exist_ok=True)
     tmp.mkdir(parents=True, exist_ok=True)
