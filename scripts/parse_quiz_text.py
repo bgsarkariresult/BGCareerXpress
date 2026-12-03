@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OPT_RE = re.compile(r"(?<![A-Za-z0-9])\(?([A-Da-d])\)?\s*[.)]\s*", re.I)
-ANSWER_RE = re.compile(r"(?is)(?:\*\s*)?(?:सही\s*उत्तर|उत्तर|answer)\s*[:：-]\s*(.*?)(?=(?:\s*\*\s*(?:व्याख्या|स्पष्टीकरण|explanation)\s*[:：-])|\Z)")
+ANSWER_RE = re.compile(r"(?is)(?:\*\s*)?(?:सही\s*उत्तर|उत्तर|answer)\s*[:：-]\s*(.+?)(?=(?:\s*\*\s*(?:व्याख्या|स्पष्टीकरण|explanation)\s*[:：-])|\Z)")
 EXPL_RE = re.compile(r"(?is)(?:\*\s*)?(?:व्याख्या|स्पष्टीकरण|explanation)\s*[:：-]\s*(.*)\Z")
 
 def clean(s):
