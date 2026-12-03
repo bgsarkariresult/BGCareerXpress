@@ -107,6 +107,7 @@ jobs:
             TEXT_FILE="$(git diff --name-only --diff-filter=ACM "${{ github.event.before }}" "${{ github.sha }}" -- 'quiz/*.txt' | head -n 1)"
           elif [ -n "${INPUT_PASTED_TEXT//[[:space:]]/}" ]; then
             TEXT_FILE="quiz/_pasted-${GITHUB_RUN_ID}.txt"
+            export TEXT_FILE
             python - <<'PY'
           import os
           from pathlib import Path
