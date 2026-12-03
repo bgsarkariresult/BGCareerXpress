@@ -4,9 +4,9 @@ import json, re, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OPT_RE = re.compile(r"(?<![A-Za-z0-9])\(?([A-Da-d])\)?\s*[.)]\s*", re.I)
-ANSWER_RE = re.compile(r"(?is)(?:\*\s*)?(?:सही\s*उत्तर|उत्तर|answer)\s*[:：-]\s*(.+?)(?=(?:\s*\*\s*(?:व्याख्या|स्पष्टीकरण|explanation)\s*[:：-])|\Z)")
-EXPL_RE = re.compile(r"(?is)(?:\*\s*)?(?:व्याख्या|स्पष्टीकरण|explanation)\s*[:：-]\s*(.*)\Z")
+OPT_RE = re.compile(r"(?<![A-Za-z0-9])(?:\(([A-Da-d])\)|([A-Da-d])[.)])\s*", re.I)
+ANSWER_RE = re.compile(r"(?is)(?:>\s*)?(?:\*\s*)?(?:सही\s*उत्तर|उत्तर|answer)\s*[:：-]\s*(.+?)(?=(?:\s*>?\s*\*?\s*(?:व्याख्या|स्पष्टीकरण|explanation)\s*[:：-])|\Z)")
+EXPL_RE = re.compile(r"(?is)(?:>\s*)?(?:\*\s*)?(?:व्याख्या|स्पष्टीकरण|explanation)\s*[:：-]\s*(.*)\Z")
 
 def clean(s):
     return re.sub(r"\s+", " ", s).strip(" \t:-,，")
@@ -16,7 +16,7 @@ def parse_options(text):
     opts = {}
     for i, m in enumerate(matches):
         end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
-        opts[m.group(1).upper()] = clean(text[m.end():end])
+        opts[(m.group(1) or m.group(2)).upper()] = clean(text[m.end():end])
     return opts, matches[0].start() if matches else -1
 
 def answer_index(raw, opts):
@@ -37,7 +37,7 @@ def make_question(block, number):
     if not am:
         raise ValueError(f"प्रश्न {number}: 'उत्तर:' नहीं मिला")
     before = block[:am.start()]
-    em = EXPL_RE.search(block[am.end():])
+    em = EXPL_RE.search(block)
     explanation = clean(em.group(1)) if em else ""
     opts, opt_start = parse_options(before)
     if opt_start < 0 or not all(k in opts and opts[k] for k in "ABCD"):
@@ -71,7 +71,7 @@ def parse_file(path):
                 blocks.append(chunk)
     else:
         # Direct format: numbered question lines (1. / 1) etc.)
-        starts = list(re.finditer(r"(?m)^\s*\d+\s*[.)]\s*", body))
+        starts = list(re.finditer(r"(?<!\S)\d+\s*[.)]\s*", body))
         for i, m in enumerate(starts):
             end = starts[i + 1].start() if i + 1 < len(starts) else len(body)
             chunk = body[m.start():end]
