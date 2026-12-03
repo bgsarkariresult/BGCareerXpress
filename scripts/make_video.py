@@ -38,7 +38,12 @@ VOICES = {"kokoro": "Kokoro hm_omega", "madhur": "hi-IN-MadhurNeural"}
 
 # ---------------- बोलने लायक टेक्स्ट ----------------
 def speakable(t):
-    if re.search(r"[ऀ-ॿ]", t):             # हिंदी हो तो ब्रैकेट वाला अंग्रेज़ी हिस्सा नहीं बोलना
+    dev = re.compile(r"[ऀ-ॿ]")
+    if "/" in t:                                     # "English / हिंदी" -> सिर्फ़ हिंदी हिस्सा बोलना
+        parts = t.split("/")
+        if any(dev.search(p) for p in parts) and any(re.search(r"[A-Za-z]", p) and not dev.search(p) for p in parts):
+            t = " ".join(p for p in parts if dev.search(p) or not re.search(r"[A-Za-z]", p))
+    if dev.search(t):                                # हिंदी हो तो ब्रैकेट वाला अंग्रेज़ी हिस्सा नहीं बोलना
         t = re.sub(r"\(\s*[^()ऀ-ॿ]*[A-Za-z][^()ऀ-ॿ]*\)", " ", t)
     t = re.sub(r"_{2,}", " रिक्त स्थान ", t)
     for a, b in REPLACE:

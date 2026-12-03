@@ -28,7 +28,7 @@ def _marker(i):
     lo, up, hi = LETTERS[i]
     return re.compile(
         rf"\(\s*(?:{lo}|{up}|{hi})\s*\)"                          # (a) (A) (क)
-        rf"|(?<![A-Za-z]){lo}\s*\)|(?<![A-Za-z]){up}\s*[).]"      # a)  A)  A.
+        rf"|(?<![A-Za-z]){lo}\s*\)|(?<![A-Za-z]){up}\s*\)"         # a)  A)
         rf"|(?<![{DEV}]){hi}\s*\)"                                # क)
     )
 
@@ -89,6 +89,7 @@ def parse(raw):
     for m in nums:
         if m.start() < first_ans and find_options(text[m.end():first_ans]):
             starts.append(m)
+            numbers = [int(m.group(1))]
             break
     if not starts:
         return clean(text[:120]), [], ["पहला प्रश्न नहीं मिला — प्रश्न '1.' जैसे नंबर से शुरू करें और 4 विकल्प (a) (b) (c) (d) दें।"]
@@ -96,25 +97,35 @@ def parse(raw):
     # आगे के प्रश्न: पिछले उत्तर के बाद अगला क्रमांक (n+1)
     while True:
         cur = starts[-1]
-        n = int(cur.group(1))
+        n = numbers[-1]
         cur_ans = next((a for a in ans_pos if a.start() > cur.end()), None)
         if not cur_ans:
             break
-        next_ans = next((a for a in ans_pos if a.start() > cur_ans.end() and
-                         any(m.start() > cur_ans.end() and m.end() < a.start() and int(m.group(1)) == n + 1 for m in nums)), None)
-        if not next_ans:
+        want = str(n + 1)
+        found = None
+        for a in [x for x in ans_pos if x.start() > cur_ans.end()]:
+            between = [m for m in nums if cur_ans.end() < m.start() and m.end() < a.start()]
+            exact = [m for m in between if m.group(1) == want]
+            glued = [m for m in between if m.group(1).endswith(want)]       # "पेज 63." -> प्रश्न 3
+            anyn = between                                                  # नंबर छूट गया हो तब भी
+            for group in (exact, glued, anyn):
+                good = [m for m in group if find_options(text[m.end():a.start()])]
+                if good:
+                    found = good[-1]
+                    break
+            if found or between:
+                break
+        if not found:
             break
-        cands = [m for m in nums if cur_ans.end() < m.start() and m.end() < next_ans.start() and int(m.group(1)) == n + 1]
-        good = [m for m in cands if find_options(text[m.end():next_ans.start()])]
-        if not good:
-            break
-        starts.append(good[-1])
+        starts.append(found)
+        numbers.append(n + 1 if found.group(1).endswith(want) else int(found.group(1)))
 
     title = clean(text[:starts[0].start()])
+    page_tail = re.compile(r"(?:पेज|पृष्ठ|Page|Pg\.?)\s*\d*\s*$", re.I)
     for k, st in enumerate(starts):
         end = starts[k + 1].start() if k + 1 < len(starts) else len(text)
-        block = text[st.end():end]
-        n = int(st.group(1))
+        block = page_tail.sub("", text[st.end():end].rstrip())   # "पेज 6" जैसा बचा हिस्सा हटाओ
+        n = k + 1
         am = ANS_RE.search(block)
         if not am:
             warnings.append(f"प्रश्न {n}: 'उत्तर:' नहीं मिला, छोड़ा गया")
@@ -146,7 +157,8 @@ def parse(raw):
 
 
 def job_key(text, voice, extra=""):
-    return hashlib.sha1(f"v1|{voice}|{extra}|{re.sub(r'\s+', ' ', text).strip()}".encode()).hexdigest()[:16]
+    flat = re.sub(r"\s+", " ", text).strip()
+    return hashlib.sha1(("v1|" + voice + "|" + extra + "|" + flat).encode()).hexdigest()[:16]
 
 
 if __name__ == "__main__":
