@@ -45,6 +45,7 @@ def make_question(block, number):
     qtext = before[:opt_start]
     qtext = re.sub(r"(?im)^\s*प्रश्न\s*[:：-]\s*", "", qtext)
     qtext = re.sub(r"(?m)^\s*\d+[.)]\s*", "", qtext)
+    qtext = re.sub(r"(?i)\s*(?:विकल्प|options?)\s*[:：-]?\s*$", "", qtext)
     qtext = clean(qtext)
     if not qtext:
         raise ValueError(f"प्रश्न {number}: प्रश्न का टेक्स्ट खाली है")
