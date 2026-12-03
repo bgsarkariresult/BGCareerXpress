@@ -285,6 +285,31 @@ def mmss(sec):
     return f"{sec // 3600}:{sec % 3600 // 60:02d}:{sec % 60:02d}" if sec >= 3600 else f"{sec // 60:02d}:{sec % 60:02d}"
 
 
+# ---------------- YouTube title / description ----------------
+def yt_safe(t):
+    """YouTube title/description में < और > नहीं चलते; दिखने में वैसे ही निशान लगाते हैं।"""
+    return t.replace("<", "＜").replace(">", "＞")
+
+
+def clip_bytes(t, limit):
+    """UTF-8 bytes के हिसाब से काटना (अक्षर बीच से नहीं टूटता)।"""
+    return t.encode("utf-8")[:limit].decode("utf-8", "ignore")
+
+
+def build_description(intro, stamp_lines, footer, limit=4900):
+    """YouTube की सीमा 5000 bytes है। जगह कम हो तो आख़िरी timestamps पूरी लाइन समेत छूटते हैं,
+    नीचे का सब्सक्राइब संदेश और hashtags बने रहते हैं।"""
+    intro, footer = yt_safe(intro), yt_safe(footer)
+    used = len((intro + footer).encode("utf-8"))
+    kept = []
+    for line in map(yt_safe, stamp_lines):
+        used += len((line + "\n").encode("utf-8"))
+        if used > limit:
+            break
+        kept.append(line)
+    return clip_bytes(intro + "\n".join(kept) + footer, limit)
+
+
 def main():
     try:
         run()
@@ -394,8 +419,10 @@ def run():
         yt_title = f"{title} | {total} महत्वपूर्ण प्रश्न{suffix}"
     if len(yt_title) > 100:
         yt_title = title[:100]
-    desc = (f"{title} — {total} महत्वपूर्ण प्रश्न, 4 विकल्प, 5 सेकंड टाइमर और सही उत्तर" + (" व्याख्या के साथ" if has_exp else "") + "।\n\n"
-            "⏱ Timestamps:\n" + "\n".join(f"{mmss(s)} {lab}" for lab, s in stamps) +
+    yt_title = yt_safe(yt_title)
+    desc = build_description(f"{title} — {total} महत्वपूर्ण प्रश्न, 4 विकल्प, 5 सेकंड टाइमर और सही उत्तर" + (" व्याख्या के साथ" if has_exp else "") + "।\n\n"
+            "⏱ Timestamps:\n",
+            [f"{mmss(s)} {lab}" for lab, s in stamps],
             f"\n\n📌 {cfg['channel']} को सब्सक्राइब करें और रोज़ अभ्यास करें।\n" +
             " ".join(cfg.get("hashtags", [])))
     thumb = work / "thumb.png"
@@ -407,7 +434,7 @@ def run():
     except Exception as e:  # noqa: BLE001
         print("थंबनेल नहीं बना:", e)
         thumb = None
-    save_json(work / "meta.json", {"file": str(final.resolve()), "title": yt_title, "description": desc[:4900],
+    save_json(work / "meta.json", {"file": str(final.resolve()), "title": yt_title, "description": desc,
                                    "tags": cfg.get("tags", []), "thumbnail": str(thumb.resolve()) if thumb else None,
                                    "duration": round(duration(final)), "count": total, "warnings": warns})
     save_json(work / "status.json", {"ok": True, "failed": [], "total": total})
