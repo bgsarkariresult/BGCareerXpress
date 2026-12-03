@@ -1,10 +1,13 @@
 # Text Quiz input
 
-इस folder में अपनी quiz की `.txt` फ़ाइल डालें और Commit करें। फ़ाइल commit होते ही **Text Quiz to Video** workflow अपने-आप चलेगा।
+आपके पास दो तरीके हैं:
+
+1. **सीधे Copy-Paste:** GitHub → Actions → **Text Quiz to Video** → Run workflow खोलें और `Paste Text` में सारे प्रश्न डालें। TXT फ़ाइल बनाने या `quiz/` में commit करने की जरूरत नहीं।
+2. **TXT फ़ाइल:** इस folder में अपनी quiz की `.txt` फ़ाइल डालकर Commit करें। फ़ाइल commit होते ही workflow अपने-आप चलेगा।
 
 ## Format 1 — सीधे प्रश्न
 
-पहली लाइन वीडियो का Title है। उसके बाद प्रश्न नंबर, चार विकल्प, उत्तर और वैकल्पिक व्याख्या लिखें:
+पहली non-empty लाइन वीडियो का default Title है। उसके बाद प्रश्न नंबर, चार विकल्प, उत्तर और वैकल्पिक व्याख्या लिखें:
 
 ```text
 RRB Practice Set — सामान्य ज्ञान
@@ -39,10 +42,10 @@ D) NaCl
 व्याख्या: पानी में हाइड्रोजन के दो और ऑक्सीजन का एक परमाणु होता है।
 ```
 
-## Video workflow
+## Video settings
 
-- GitHub → Actions → **Text Quiz to Video** → Run workflow से TXT चुनें।
 - Actions में Video Title, YouTube Description और Video Duration (Auto/10/20/30/40/50/60 मिनट) भर सकते हैं।
+- Title खाली हो तो pasted/file text की पहली non-empty line default title होगी।
 - पहली आवाज़ Kokoro `hm_omega` होगी। जिस segment में Kokoro विफल होगा, केवल उसी segment में Hindi Male `Madhur` fallback होगा। अगले segment पर Kokoro फिर try होगा।
 - स्क्रीन पर Hindi और parentheses में English text दोनों रहेंगे; narration में parentheses वाली English translation नहीं पढ़ी जाएगी।
 - हर प्रश्न के बाद Countdown 5 सेकंड रहेगा। व्याख्या मौजूद हो तो उत्तर के बाद अलग explanation slide बनेगी।
