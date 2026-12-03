@@ -118,6 +118,7 @@ jobs:
           job = json.loads(jp.read_text(encoding="utf-8"))
           if os.environ.get("INPUT_TITLE", "").strip():
               job["title_prefix"] = os.environ["INPUT_TITLE"].strip()
+          job["topic"] = job["title_prefix"]
           job["video_description"] = os.environ.get("INPUT_DESCRIPTION", "").strip()
           job["hybrid_voice"] = True
           jp.write_text(json.dumps(job, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -131,6 +132,8 @@ jobs:
               "video_minutes": "auto" if duration.lower() == "auto" else int(duration),
               "countdown_seconds": 5,
               "privacy": "unlisted",
+              "video_title": "",
+              "video_description": "",
               "auto_upload": True
           })
           cp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
