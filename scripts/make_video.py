@@ -14,6 +14,7 @@ Usage:
 import argparse
 import asyncio
 import html
+import math
 import multiprocessing
 import os
 import re
@@ -35,8 +36,20 @@ REPLACE = [("²", " का वर्ग "), ("³", " का घन "), ("√", "
            ("÷", " भाग "), ("=", " बराबर "), ("Ω", " ओम "), ("°C", " डिग्री सेल्सियस "), ("°", " डिग्री "),
            ("km/h", " किलोमीटर प्रति घंटा "), ("किमी/घंटा", " किलोमीटर प्रति घंटा "), ("/", " "),
            ("_", " "), ("—", ", "), ("–", ", ")]
+TW, TFPS = 180, 15          # टाइमर फ़्रेम का आकार और fps
 ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-r", "30",
        "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2"]
+# अंग्रेज़ी के बड़े अक्षर (RBI, DNA) अक्षर-अक्षर बोले जाते हैं; ये शब्द की तरह बोले जाते हैं
+LETTER_NAMES = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+                        ["ए", "बी", "सी", "डी", "ई", "एफ", "जी", "एच", "आई", "जे", "के", "एल", "एम", "एन", "ओ",
+                         "पी", "क्यू", "आर", "एस", "टी", "यू", "वी", "डब्ल्यू", "एक्स", "वाई", "ज़ेड"]))
+ACRONYM_WORDS = {"ISRO": "इसरो", "NASA": "नासा", "NATO": "नाटो", "UNESCO": "यूनेस्को", "UNICEF": "यूनिसेफ",
+                 "SEBI": "सेबी", "NABARD": "नाबार्ड", "AIIMS": "एम्स", "BRICS": "ब्रिक्स", "SAARC": "सार्क",
+                 "ASEAN": "आसियान", "OPEC": "ओपेक", "FIFA": "फीफा", "NITI": "नीति", "SIDBI": "सिडबी",
+                 "NAFED": "नेफेड", "AIDS": "एड्स", "COVID": "कोविड", "LASER": "लेज़र", "RADAR": "रडार",
+                 "SONAR": "सोनार", "UNO": "यू एन ओ", "IUPAC": "आई यू पी ए सी", "ASCII": "आस्की", "GATT": "गैट",
+                 "SWIFT": "स्विफ्ट", "INTERPOL": "इंटरपोल", "NEFT": "नेफ्ट", "UPI": "यू पी आई"}
+PRON = {}          # config.json -> "pronounce": {"लिखा हुआ": "ऐसे बोलो"}  (run() में भरता है)
 VOICES = {"kokoro+madhur": "Kokoro, रुकने पर Madhur", "kokoro": "Kokoro hm_omega", "madhur": "hi-IN-MadhurNeural"}
 
 
@@ -50,10 +63,49 @@ def speakable(t):
     if dev.search(t):                                # हिंदी हो तो ब्रैकेट वाला अंग्रेज़ी हिस्सा नहीं बोलना
         t = re.sub(r"\(\s*[^()ऀ-ॿ]*[A-Za-z][^()ऀ-ॿ]*\)", " ", t)
     t = re.sub(r"_{2,}", " रिक्त स्थान ", t)
+    for a, b in sorted(PRON.items(), key=lambda kv: -len(kv[0])):      # आपकी अपनी सूची पहले
+        t = t.replace(a, f" {b} ")
     for a, b in REPLACE:
         t = t.replace(a, b)
+    t = pronounce(t)
     t = re.sub(r"\s+([,।?!.])", r"\1", t)
     return re.sub(r"\s+", " ", t).strip(" ,")
+
+
+def pronounce(t):
+    """RBI -> आर बी आई, ISRO -> इसरो, H2O -> एच 2 ओ, विटामिन C -> विटामिन सी"""
+    def acr(m):
+        w = m.group(0)
+        if w in ACRONYM_WORDS:
+            return f" {ACRONYM_WORDS[w]} "
+        return " " + " ".join(LETTER_NAMES[c] for c in w) + " "
+    t = re.sub(r"(?<![A-Za-z])[A-Z]{1,8}(?![A-Za-z])", acr, t)
+    t = re.sub(r"(?<=[ऀ-ॿ])(?=\d)|(?<=\d)(?=[ऀ-ॿ])", " ", t)      # "एच2ओ" -> "एच 2 ओ"
+    return t
+
+
+def split_text(t, first=320, rest=470):
+    """लंबी व्याख्या को वाक्यों पर बाँटना: पहली स्लाइड में कम (ऊपर सही उत्तर भी है), बाकी में ज़्यादा।"""
+    words_split = lambda x, n: [" ".join(x.split()[i:i + n]) for i in range(0, len(x.split()), n)]
+    sents = []
+    for s_ in re.split(r"(?<=[।?!|])\s+|(?<=[a-zA-Zऀ-ॿ)]\.)\s+", t.strip()):
+        if len(s_) > rest:                                   # एक ही वाक्य बहुत लंबा -> शब्दों पर
+            sents += words_split(s_, 55)
+        elif s_:
+            sents.append(s_)
+    parts, cur = [], ""
+    for s_ in sents:
+        limit = first if not parts else rest
+        if cur and len(cur) + 1 + len(s_) > limit:
+            parts.append(cur)
+            cur = s_
+        else:
+            cur = f"{cur} {s_}".strip()
+    if cur:
+        parts.append(cur)
+    if len(parts) > 1 and len(parts[-1]) < 80:               # आख़िरी टुकड़ा बहुत छोटा हो तो पिछले में जोड़ो
+        parts[-2] += " " + parts.pop()
+    return parts or [t]
 
 
 # ---------------- आवाज़ ----------------
@@ -240,11 +292,12 @@ def q_slide(q, cfg, total, state, timer=None):
             f'{tm}<div class="wm">{esc(cfg["channel"])}</div>')
 
 
-def exp_slide(q, cfg, total):
+def exp_slide(q, cfg, total, text, k=0, parts=1):
     a = q["ans"]
+    ans = f'<div class="ansl">✓ सही उत्तर: ({L[a]}) {esc(q["opts"][a])}</div>' if k == 0 else ""
+    head = "व्याख्या" + (f" ({k + 1}/{parts})" if parts > 1 else "")
     return (f'<div class="s">{top(cfg, q["_i"], total)}</div><div class="fit" style="--f:50px">'
-            f'<div class="ansl">✓ सही उत्तर: ({L[a]}) {esc(q["opts"][a])}</div>'
-            f'<div class="exph">व्याख्या</div><div class="exp">{esc(q["exp"])}</div></div>'
+            f'{ans}<div class="exph">{head}</div><div class="exp">{esc(text)}</div></div>'
             f'<div class="wm">{esc(cfg["channel"])}</div>')
 
 
@@ -272,6 +325,32 @@ class Shooter:
         self.page.evaluate(FIT_JS)
         self.page.screenshot(path=str(png))
         return png
+
+    def timer_frames(self, secs, prefix, fps):
+        """पारदर्शी छोटे फ़्रेम: घेरा धीरे-धीरे खाली होता है, आख़िरी 2 सेकंड लाल।"""
+        self.page.set_viewport_size({"width": TW, "height": TW})
+        self.page.set_content(
+            f'<!doctype html><html><meta charset="utf-8"><style>html,body{{margin:0;background:transparent}}'
+            f'#r{{position:absolute;left:{(TW - 150) // 2}px;top:{(TW - 150) // 2}px;width:150px;height:150px;border-radius:50%;'
+            f'display:flex;align-items:center;justify-content:center;font-family:{self.cfg["font"]}}}'
+            f'#n{{width:118px;height:118px;border-radius:50%;background:#0a1a3c;color:#fff;font-size:72px;font-weight:700;'
+            f'display:flex;align-items:center;justify-content:center}}</style><body><div id="r"><div id="n"></div></div></body></html>')
+        self.page.evaluate("document.fonts.ready")
+        out, n = [], secs * fps
+        for f in range(n):
+            left = secs - f / fps
+            col = "#e63946" if left <= 2 else "#ffb703"
+            self.page.evaluate("""([p, c, num]) => {
+                const r = document.getElementById('r');
+                r.style.background = `conic-gradient(${c} ${p}%, #ffffff2e 0)`;
+                r.style.boxShadow = `0 0 26px ${c}99`;
+                document.getElementById('n').textContent = num;
+            }""", [round(100 * left / secs, 2), col, math.ceil(left - 1e-9)])
+            png = f"{prefix}_{f:03d}.png"
+            self.page.screenshot(path=png, omit_background=True)
+            out.append(png)
+        self.page.set_viewport_size({"width": 1920, "height": 1080})
+        return out
 
     def close(self):
         self._b.close()
@@ -307,13 +386,14 @@ def still(png, audio, secs, out, lead=0.3, extra=None):
     return out
 
 
-def countdown(pngs, tick, out):
-    ins = []
-    for p in pngs:
-        ins += ["-loop", "1", "-framerate", "30", "-t", "1", "-i", str(p)]
-    n = len(pngs)
-    fc = "".join(f"[{i}:v]" for i in range(n)) + f"concat=n={n}:v=1:a=0[v];[{n}:a]aresample=44100,aformat=channel_layouts=stereo[a]"
-    sh(["ffmpeg", "-y", *ins, "-i", str(tick), "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-t", str(n), *ENC, str(out)])
+def countdown(base, prefix, secs, fps, tick, out):
+    """प्रश्न वाली स्लाइड पर दाएँ नीचे घटता हुआ घेरा"""
+    x, y = 1920 - 80 - 150 - (TW - 150) // 2, 1080 - 30 - 150 - (TW - 150) // 2
+    fc = (f"[1:v]fps=30[t];[0:v][t]overlay={x}:{y}:format=auto[v];"
+          f"[2:a]aresample=44100,aformat=channel_layouts=stereo[a]")
+    sh(["ffmpeg", "-y", "-loop", "1", "-framerate", "30", "-i", str(base),
+        "-framerate", str(fps), "-i", f"{prefix}_%03d.png", "-i", str(tick),
+        "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-t", str(secs), *ENC, str(out)])
     return out
 
 
@@ -333,13 +413,16 @@ def build_question(q, cfg, voice, shooter, total, tmp, out):
     p = tmp / f"q{n}"
     segs = []
     # 1) प्रश्न + विकल्प
-    opts = " ".join(f"विकल्प {SPOKEN[i]}, {speakable(o)}।" for i, o in enumerate(q["opts"]))
-    qa = voice.say(f"{speakable(q['q'])} {opts}", f"{p}_q.wav")
-    segs.append(still(shooter.shot(q_slide(q, cfg, total, "q"), f"{p}_q.png"), qa,
-                      max(duration(qa) + 1.0, 5.0), f"{p}_1.mp4"))
-    # 2) टाइमर
-    pngs = [shooter.shot(q_slide(q, cfg, total, "q", s), f"{p}_t{s}.png") for s in range(cs, 0, -1)]
-    segs.append(countdown(pngs, tick, f"{p}_2.mp4"))
+    q_text = speakable(q['q'])
+    if not q_text.endswith(("।", "?", "!", ".")):
+        q_text += "।"
+    opts = " ".join(f"{SPOKEN[i]}, {speakable(o)}।" for i, o in enumerate(q["opts"]))
+    qa = voice.say(f"{q_text} विकल्प ये हैं। {opts}", f"{p}_q.wav")
+    base = shooter.shot(q_slide(q, cfg, total, "q"), f"{p}_q.png")
+    segs.append(still(base, qa, max(duration(qa) + 1.0, 5.0), f"{p}_1.mp4"))
+    # 2) टाइमर (घटता हुआ घेरा)
+    shooter.timer_frames(cs, f"{p}_t", TFPS)
+    segs.append(countdown(base, f"{p}_t", cs, TFPS, tick, f"{p}_2.mp4"))
     # 3) सही उत्तर
     a = q["ans"]
     aa = voice.say(f"सही उत्तर है, विकल्प {SPOKEN[a]}, {speakable(q['opts'][a])}।", f"{p}_a.wav")
@@ -347,9 +430,12 @@ def build_question(q, cfg, voice, shooter, total, tmp, out):
                       max(duration(aa) + 1.8, 3.5), f"{p}_3.mp4", lead=0.9, extra=ding))
     # 4) व्याख्या (हो तो)
     if q.get("exp"):
-        ea = voice.say(f"व्याख्या। {speakable(q['exp'])}", f"{p}_e.wav")
-        segs.append(still(shooter.shot(exp_slide(q, cfg, total), f"{p}_e.png"), ea,
-                          duration(ea) + 1.5, f"{p}_4.mp4", lead=0.5))
+        parts = split_text(q["exp"])
+        for k, part_txt in enumerate(parts):
+            intro = "व्याख्या ये रही। " if k == 0 else ""
+            ea = voice.say(f"{intro}{speakable(part_txt)}", f"{p}_e{k}.wav")
+            segs.append(still(shooter.shot(exp_slide(q, cfg, total, part_txt, k, len(parts)), f"{p}_e{k}.png"), ea,
+                              duration(ea) + (1.5 if k == len(parts) - 1 else 0.8), f"{p}_4_{k}.mp4", lead=0.5))
     concat(segs, out, tmp)
     for f in tmp.glob(f"q{n}_*"):
         f.unlink(missing_ok=True)
@@ -423,6 +509,7 @@ def run():
     title, qs, warns = parse(raw)
     title = args.title.strip() or title or cfg.get("default_title", "महत्वपूर्ण प्रश्न")
     cfg["_title"] = title
+    PRON.update(cfg.get("pronounce", {}))
     work = Path(args.work).resolve()
     clips, tmp = work / "clips", work / "tmp"
     clips.mkdir(parents=True, exist_ok=True)

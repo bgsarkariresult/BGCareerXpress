@@ -158,7 +158,7 @@ def parse(raw):
 
 def job_key(text, voice, extra=""):
     flat = re.sub(r"\s+", " ", text).strip()
-    return hashlib.sha1(("v1|" + voice + "|" + extra + "|" + flat).encode()).hexdigest()[:16]
+    return hashlib.sha1(("v2|" + voice + "|" + extra + "|" + flat).encode()).hexdigest()[:16]
 
 
 if __name__ == "__main__":
