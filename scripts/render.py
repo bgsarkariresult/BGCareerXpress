@@ -191,14 +191,14 @@ def slide_html(q, state, timer, cfg, total):
         c = "o" + ((" r" if i == ans else " w") if state == "ans" else "")
         opts += f'<div class="{c}"><span>{L[i]}</span>{html.escape(t)}{" ✓" if state == "ans" and i == ans else ""}</div>'
     if state == "exp":
-        explanation = html.escape(q.get("exp", "")).replace("\\n", "<br>")
+        explanation = html.escape(q.get("exp", "")).replace("\n", "<br>")
         return (f'<!doctype html><meta charset="utf-8"><style>{css(cfg)}</style><div class="s">{top}'
                 f'<div class="q" style="font-size:54px;margin-top:90px">व्याख्या</div>'
                 f'<div class="exp" style="font-size:48px;margin-top:35px">{explanation}</div>{wm}</div>')
     exp = ""
     if state == "ans" and q.get("exp") and not cfg.get("_hybrid_voice"):
         exp = f'<div class="exp"><b>सही उत्तर: ({L[ans]})</b><br>{html.escape(q["exp"])}</div>'
-    stem = html.escape(q["q"]).replace("\\n", "<br>")
+    stem = html.escape(q["q"]).replace("\n", "<br>")
     return (f'<!doctype html><meta charset="utf-8"><style>{css(cfg)}</style><div class="s">{top}'
             f'<div class="q" style="font-size:{size}px">{stem}</div><div class="opts{" one" if long else ""}">{opts}</div>{exp}{tm}{wm}</div>')
 
