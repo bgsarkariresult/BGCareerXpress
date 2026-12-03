@@ -51,8 +51,39 @@ def reads_aloud(q, cfg):
 
 # ---------------- audio ----------------
 def make_audio(text, path, cfg, no_tts):
-    """Edge TTS से असली आवाज़ बनाए; सामान्य मोड में असफल होने पर silent audio नहीं बनाए।"""
+    """Text quiz में हर segment पर Kokoro hm_omega, असफल होने पर Madhur fallback."""
     path = Path(path)
+    if cfg.get("_hybrid_voice") and not no_tts:
+        tag = hashlib.md5(f"{text}|kokoro-hm_omega".encode()).hexdigest()[:8]
+        kokoro_path = path.with_name(f"{path.stem}_kokoro_{tag}.wav")
+        if kokoro_path.exists() and kokoro_path.stat().st_size > 2048:
+            try:
+                if duration(kokoro_path) > 0.2:
+                    return kokoro_path
+            except Exception:
+                kokoro_path.unlink(missing_ok=True)
+        try:
+            import numpy as np
+            import soundfile as sf
+            from kokoro_onnx import Kokoro
+            global _KOKORO_MODEL
+            if "_KOKORO_MODEL" not in globals():
+                model_dir = Path(__import__("os").environ.get("KOKORO_DIR", ROOT / "models"))
+                _KOKORO_MODEL = Kokoro(str(model_dir / "kokoro-v1.0.onnx"), str(model_dir / "voices-v1.0.bin"))
+            audio, rate = _KOKORO_MODEL.create(text, voice="hm_omega", speed=0.95, lang="hi")
+            if len(audio) < rate * 0.3:
+                raise RuntimeError("Kokoro ने बहुत छोटी/खाली आवाज़ बनाई")
+            sf.write(kokoro_path, np.asarray(audio, dtype=np.float32), rate)
+            if duration(kokoro_path) <= 0.2:
+                raise RuntimeError("Kokoro audio validation failed")
+            print(f"  🔊 Kokoro hm_omega: {kokoro_path.name}", flush=True)
+            return kokoro_path
+        except Exception as exc:
+            print(f"  ⚠️ Kokoro hm_omega असफल; इस हिस्से में Madhur fallback: {type(exc).__name__}: {exc}", flush=True)
+            fallback_cfg = dict(cfg)
+            fallback_cfg["_hybrid_voice"] = False
+            fallback_cfg["voice"] = "hi-IN-MadhurNeural"
+            return make_audio(text, path.with_name(path.stem + "_madhur.mp3"), fallback_cfg, no_tts)
     tag = hashlib.md5(f"{text}|{cfg['voice']}|{cfg['voice_rate']}".encode()).hexdigest()[:8]
     path = path.with_name(f"{path.stem}_{tag}{path.suffix}")
     if path.exists() and path.stat().st_size > 1024:
@@ -156,12 +187,14 @@ def slide_html(q, state, timer, cfg, total):
     for i, t in enumerate(q["opts"]):
         c = "o" + ((" r" if i == ans else " w") if state == "ans" else "")
         opts += f'<div class="{c}"><span>{L[i]}</span>{html.escape(t)}{" ✓" if state == "ans" and i == ans else ""}</div>'
-    exp = ""
-    if state == "ans" and q.get("exp"):
-        exp = f'<div class="exp"><b>सही उत्तर: ({L[ans]})</b><br>{html.escape(q["exp"])}</div>'
-    stem = html.escape(q["q"]).replace("\n", "<br>")
+    if state == "exp":
+        explanation = html.escape(q.get("exp", "")).replace("\\n", "<br>")
+        return (f'<!doctype html><meta charset="utf-8"><style>{css(cfg)}</style><div class="s">{top}'
+                f'<div class="q" style="font-size:54px;margin-top:90px">व्याख्या</div>'
+                f'<div class="exp" style="font-size:48px;margin-top:35px">{explanation}</div>{wm}</div>')
+    stem = html.escape(q["q"]).replace("\\n", "<br>")
     return (f'<!doctype html><meta charset="utf-8"><style>{css(cfg)}</style><div class="s">{top}'
-            f'<div class="q" style="font-size:{size}px">{stem}</div><div class="opts{" one" if long else ""}">{opts}</div>{exp}{tm}{wm}</div>')
+            f'<div class="q" style="font-size:{size}px">{stem}</div><div class="opts{" one" if long else ""}">{opts}</div>{tm}{wm}</div>')
 
 
 def title_html(cfg, a, b):
@@ -270,6 +303,9 @@ def main():
     print(f"हर वीडियो की लंबाई सेटिंग: {cfg['video_minutes']}", flush=True)
     name = job["name"]
     cfg["_name"], cfg["_title"] = name, job.get("title_prefix", name)
+    cfg["_hybrid_voice"] = bool(job.get("hybrid_voice", False))
+    if job.get("video_description"):
+        cfg["video_description"] = job["video_description"]
     qs = load_json(ROOT / "data" / name / "questions.json")
     qs = [q for q in qs if not q.get("skip")]
     qs.sort(key=lambda q: q["n"])
@@ -343,8 +379,6 @@ def main():
                 at = f"सही उत्तर है विकल्प {L[q['ans']]}"
                 if (q["mode"] == "text" or reads_aloud(q, cfg)) and q["opts"][q["ans"]]:
                     at += f", {speakable(q['opts'][q['ans']])}"
-                if q.get("exp"):
-                    at += f"। {speakable(q['exp'])}"
             aa = make_audio(at, work / f"q{n}_a.mp3", cfg, args.no_tts)
             ad = max(duration(aa) + 1.5, 4.0)
             af = work / f"q{n}_a.mp4"
@@ -354,6 +388,15 @@ def main():
                 "-map", "0:v", "-map", "[a]", "-t", f"{ad:.2f}", *ENC, str(af)])
             segs.append(af)
             t += ad
+            if q.get("exp"):
+                et = speakable(q["exp"])
+                ea = make_audio(et, work / f"q{n}_exp.mp3", cfg, args.no_tts)
+                ed = max(duration(ea) + 1.5, 4.0)
+                ep = shot(slide_html(q, "exp", None, cfg, total), work / f"q{n}_exp.png")
+                ef = work / f"q{n}_exp.mp4"
+                seg_still(ep, ea, ed, ef)
+                segs.append(ef)
+                t += ed
             if cur and cur_t + t > cfg["video_minutes"] * 60:
                 parts.append(cur)
                 cur, cur_t = [], intro_d + outro_d
