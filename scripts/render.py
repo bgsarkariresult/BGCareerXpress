@@ -192,9 +192,10 @@ def slide_html(q, state, timer, cfg, total):
         opts += f'<div class="{c}"><span>{L[i]}</span>{html.escape(t)}{" ✓" if state == "ans" and i == ans else ""}</div>'
     if state == "exp":
         explanation = html.escape(q.get("exp", "")).replace("\n", "<br>")
+        exp_size = 48 if len(q.get("exp", "")) < 240 else 40 if len(q.get("exp", "")) < 500 else 32
         return (f'<!doctype html><meta charset="utf-8"><style>{css(cfg)}</style><div class="s">{top}'
                 f'<div class="q" style="font-size:54px;margin-top:90px">व्याख्या</div>'
-                f'<div class="exp" style="font-size:48px;margin-top:35px">{explanation}</div>{wm}</div>')
+                f'<div class="exp" style="font-size:{exp_size}px;margin-top:35px">{explanation}</div>{wm}</div>')
     exp = ""
     if state == "ans" and q.get("exp") and not cfg.get("_hybrid_voice"):
         exp = f'<div class="exp"><b>सही उत्तर: ({L[ans]})</b><br>{html.escape(q["exp"])}</div>'
