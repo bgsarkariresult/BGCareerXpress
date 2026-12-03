@@ -74,6 +74,37 @@ def answer_index(text, opts):
     return None
 
 
+# "प्रश्न 1एलोरा..." — नंबर के बाद '.' न हो तब भी
+QNUM_RE = re.compile(r"(?:प्रश्न|सवाल|Question)\s*(?:संख्या|क्रमांक|No\.?)?\s*(?=\d)", re.I)
+# "(IB ACIO Grade-II 18/01/2024 (Shift-03))" जैसा परीक्षा का नाम
+EXAM_RE = re.compile(r"\(\s*([^()]*\d{1,2}/\d{1,2}/\d{2,4}[^()]*(?:\([^()]*\))?)\s*\)")
+
+
+def word_starts(text):
+    """'प्रश्न 1', 'प्रश्न 2' ... क्रम से -> [(start, stem_start)]"""
+    marks = list(QNUM_RE.finditer(text))
+    found, n, pos = [], 1, 0
+    while True:
+        hit = None
+        for want in (n, n + 1, n + 2):          # एक-दो नंबर छूट गए हों तब भी
+            hit = next(((m, want) for m in marks
+                        if m.start() >= pos and text.startswith(str(want), m.end())), None)
+            if hit:
+                break
+        if not hit:
+            break
+        m, want = hit
+        end = m.end() + len(str(want))
+        end += re.match(r"\s*[.):।\-–]?\s*", text[end:]).end()
+        found.append((m.start(), end))
+        n, pos = want + 1, end
+    # कम से कम 2 निशान हों और पहले के बाद विकल्प व उत्तर मिलें
+    if len(found) < 2:
+        return []
+    first = text[found[0][1]:found[1][0]]
+    return found if ANS_RE.search(first) and find_options(first) else []
+
+
 def parse(raw):
     """-> (title, questions, warnings)"""
     text = re.sub(r"\s+", " ", raw.replace("：", ":")).strip()
@@ -81,6 +112,9 @@ def parse(raw):
     ans_pos = [m for m in ANS_RE.finditer(text)]
     if not ans_pos:
         return clean(text[:120]), [], ["कोई 'उत्तर:' नहीं मिला — हर प्रश्न के बाद 'सही उत्तर:' या 'उत्तर:' लिखें।"]
+    marked = word_starts(text)
+    if marked:
+        return build(text, marked, warnings)
     nums = list(NUM_RE.finditer(text))
 
     # पहला प्रश्न: पहले उत्तर से पहले आने वाला वह नंबर जिसके बाद a-d विकल्प हों
@@ -120,11 +154,17 @@ def parse(raw):
         starts.append(found)
         numbers.append(n + 1 if found.group(1).endswith(want) else int(found.group(1)))
 
-    title = clean(text[:starts[0].start()])
+    return build(text, [(m.start(), m.end()) for m in starts], warnings)
+
+
+def build(text, starts, warnings):
+    """starts = [(प्रश्न कहाँ से, प्रश्न का टेक्स्ट कहाँ से)] -> (title, questions, warnings)"""
+    questions = []
+    title = clean(text[:starts[0][0]])
     page_tail = re.compile(r"(?:पेज|पृष्ठ|Page|Pg\.?)\s*\d*\s*$", re.I)
     for k, st in enumerate(starts):
-        end = starts[k + 1].start() if k + 1 < len(starts) else len(text)
-        block = page_tail.sub("", text[st.end():end].rstrip())   # "पेज 6" जैसा बचा हिस्सा हटाओ
+        end = starts[k + 1][0] if k + 1 < len(starts) else len(text)
+        block = page_tail.sub("", text[st[1]:end].rstrip())   # "पेज 6" जैसा बचा हिस्सा हटाओ
         n = k + 1
         am = ANS_RE.search(block)
         if not am:
@@ -139,14 +179,20 @@ def parse(raw):
             continue
         opts = [clean(body[chain[i][1]:(chain[i + 1][0] if i < 3 else len(body))]) for i in range(4)]
         stem = body[:chain[0][0]]
-        stem = OPTWORD_RE.sub("", stem)
+        stem = OPTWORD_RE.sub("", stem.rstrip())
         head = ""
+        exam = EXAM_RE.search(stem)
+        if exam:
+            head, stem = clean(exam.group(1)), stem[:exam.start()] + " " + stem[exam.end():]
         qm = Q_RE.search(stem)
         if qm:
-            head, stem = clean(stem[:qm.start()]), stem[qm.end():]
+            head, stem = clean(stem[:qm.start()]) or head, stem[qm.end():]
         stem = clean(stem)
         if not stem or not all(opts):
             warnings.append(f"प्रश्न {n}: प्रश्न या कोई विकल्प खाली है, छोड़ा गया")
+            continue
+        if re.search(r"उत्तर\s*गलत", ans_text):
+            warnings.append(f"प्रश्न {n}: उत्तर के साथ 'गलत है' वाला नोट है — विकल्प/उत्तर ठीक करें, छोड़ा गया")
             continue
         ai = answer_index(ans_text, opts)
         if ai is None:
@@ -158,7 +204,7 @@ def parse(raw):
 
 def job_key(text, voice, extra=""):
     flat = re.sub(r"\s+", " ", text).strip()
-    return hashlib.sha1(("v2|" + voice + "|" + extra + "|" + flat).encode()).hexdigest()[:16]
+    return hashlib.sha1(("v3|" + voice + "|" + extra + "|" + flat).encode()).hexdigest()[:16]
 
 
 if __name__ == "__main__":
