@@ -5,8 +5,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OPT_RE = re.compile(r"(?<![A-Za-z0-9])\(?([A-Da-d])\)?\s*[.)]\s*", re.I)
-ANSWER_RE = re.compile(r"(?im)^\s*(?:सही\s*उत्तर|उत्तर|answer)\s*[:：-]\s*(.+?)\s*$")
-EXPL_RE = re.compile(r"(?im)^\s*(?:व्याख्या|स्पष्टीकरण|explanation)\s*[:：-]\s*(.*?)(?=^\s*(?:\d+[.)]|प्रश्न\s*:)|\Z)", re.S)
+ANSWER_RE = re.compile(r"(?is)(?:\*\s*)?(?:सही\s*उत्तर|उत्तर|answer)\s*[:：-]\s*(.*?)(?=(?:\s*\*\s*(?:व्याख्या|स्पष्टीकरण|explanation)\s*[:：-])|\Z)")
+EXPL_RE = re.compile(r"(?is)(?:\*\s*)?(?:व्याख्या|स्पष्टीकरण|explanation)\s*[:：-]\s*(.*)\Z")
 
 def clean(s):
     return re.sub(r"\s+", " ", s).strip(" \t:-,，")
@@ -43,7 +43,7 @@ def make_question(block, number):
     if opt_start < 0 or not all(k in opts and opts[k] for k in "ABCD"):
         raise ValueError(f"प्रश्न {number}: चार विकल्प A/B/C/D नहीं मिले")
     qtext = before[:opt_start]
-    qtext = re.sub(r"(?im)^\s*प्रश्न\s*[:：-]\s*", "", qtext)
+    qtext = re.sub(r"(?is)^\s*(?:\*\s*)?प्रश्न\s*[:：-]\s*", "", qtext)
     qtext = re.sub(r"(?m)^\s*\d+[.)]\s*", "", qtext)
     qtext = re.sub(r"(?i)\s*(?:विकल्प|options?)\s*[:：-]?\s*$", "", qtext)
     qtext = clean(qtext)
@@ -61,7 +61,7 @@ def parse_file(path):
         raise ValueError("TXT की पहली लाइन में वीडियो का Title लिखें।")
     body = "\n".join(lines)
     # Attachment format: heading lines may precede each explicit प्रश्न: marker.
-    qmarks = list(re.finditer(r"(?im)^\s*प्रश्न\s*[:：]", body))
+    qmarks = list(re.finditer(r"(?i)(?:^|\s)(?:\*\s*)?प्रश्न\s*[:：]", body))
     blocks = []
     if qmarks:
         for i, m in enumerate(qmarks):
