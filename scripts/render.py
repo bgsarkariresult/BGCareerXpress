@@ -54,6 +54,9 @@ def make_audio(text, path, cfg, no_tts):
     """Text quiz में हर segment पर Kokoro hm_omega, असफल होने पर Madhur fallback."""
     path = Path(path)
     if cfg.get("_hybrid_voice") and not no_tts:
+        # Parentheses में दी गई English translation स्क्रीन पर रहेगी, आवाज़ में नहीं पढ़ी जाएगी।
+        text = re.sub(r"\\([^)]*[A-Za-z][^)]*\\)", " ", text)
+        text = re.sub(r"\\s+", " ", text).strip()
         tag = hashlib.md5(f"{text}|kokoro-hm_omega".encode()).hexdigest()[:8]
         kokoro_path = path.with_name(f"{path.stem}_kokoro_{tag}.wav")
         if kokoro_path.exists() and kokoro_path.stat().st_size > 2048:
