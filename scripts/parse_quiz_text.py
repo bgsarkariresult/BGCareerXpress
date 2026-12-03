@@ -4,12 +4,12 @@ import json, re, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OPT_RE = re.compile(r"(?<![A-Za-z0-9])\\(?([A-Da-d])\\)?\\s*[.)]\\s*", re.I)
-ANSWER_RE = re.compile(r"(?im)^\\s*(?:सही\\s*उत्तर|उत्तर|answer)\\s*[:：-]\\s*(.+?)\\s*$")
-EXPL_RE = re.compile(r"(?im)^\\s*(?:व्याख्या|स्पष्टीकरण|explanation)\\s*[:：-]\\s*(.*?)(?=^\\s*(?:\\d+[.)]|प्रश्न\\s*:)|\\Z)", re.S)
+OPT_RE = re.compile(r"(?<![A-Za-z0-9])\(?([A-Da-d])\)?\s*[.)]\s*", re.I)
+ANSWER_RE = re.compile(r"(?im)^\s*(?:सही\s*उत्तर|उत्तर|answer)\s*[:：-]\s*(.+?)\s*$")
+EXPL_RE = re.compile(r"(?im)^\s*(?:व्याख्या|स्पष्टीकरण|explanation)\s*[:：-]\s*(.*?)(?=^\s*(?:\d+[.)]|प्रश्न\s*:)|\Z)", re.S)
 
 def clean(s):
-    return re.sub(r"\\s+", " ", s).strip(" \t:-")
+    return re.sub(r"\s+", " ", s).strip(" \t:-")
 
 def parse_options(text):
     matches = list(OPT_RE.finditer(text))
@@ -21,9 +21,9 @@ def parse_options(text):
 
 def answer_index(raw, opts):
     token = clean(raw).strip().strip("।")
-    m = re.search(r"(?i)\\b([A-D])\\b", token)
+    m = re.search(r"(?i)\b([A-D])\b", token)
     if not m:
-        m = re.search(r"[（(]\\s*([A-D])\\s*[）)]", token)
+        m = re.search(r"[（(]\s*([A-D])\s*[）)]", token)
     if m:
         return ord(m.group(1).upper()) - 65
     token = token.strip(" .।:()（）")
@@ -43,8 +43,8 @@ def make_question(block, number):
     if opt_start < 0 or not all(k in opts and opts[k] for k in "ABCD"):
         raise ValueError(f"प्रश्न {number}: चार विकल्प A/B/C/D नहीं मिले")
     qtext = before[:opt_start]
-    qtext = re.sub(r"(?im)^\\s*प्रश्न\\s*[:：-]\\s*", "", qtext)
-    qtext = re.sub(r"(?m)^\\s*\\d+[.)]\\s*", "", qtext)
+    qtext = re.sub(r"(?im)^\s*प्रश्न\s*[:：-]\s*", "", qtext)
+    qtext = re.sub(r"(?m)^\s*\d+[.)]\s*", "", qtext)
     qtext = clean(qtext)
     if not qtext:
         raise ValueError(f"प्रश्न {number}: प्रश्न का टेक्स्ट खाली है")
@@ -60,7 +60,7 @@ def parse_file(path):
         raise ValueError("TXT की पहली लाइन में वीडियो का Title लिखें।")
     body = "\n".join(lines)
     # Attachment format: heading lines may precede each explicit प्रश्न: marker.
-    qmarks = list(re.finditer(r"(?im)^\\s*प्रश्न\\s*[:：]", body))
+    qmarks = list(re.finditer(r"(?im)^\s*प्रश्न\s*[:：]", body))
     blocks = []
     if qmarks:
         for i, m in enumerate(qmarks):
@@ -70,7 +70,7 @@ def parse_file(path):
                 blocks.append(chunk)
     else:
         # Direct format: numbered question lines (1. / 1) etc.)
-        starts = list(re.finditer(r"(?m)^\\s*\\d+\\s*[.)]\\s*", body))
+        starts = list(re.finditer(r"(?m)^\s*\d+\s*[.)]\s*", body))
         for i, m in enumerate(starts):
             end = starts[i + 1].start() if i + 1 < len(starts) else len(body)
             chunk = body[m.start():end]
