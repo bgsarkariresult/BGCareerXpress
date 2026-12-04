@@ -37,7 +37,7 @@ env:
   TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 
 jobs:
-  # 1) प्रश्न जाँचकर 5-5 के हिस्से बनाना
+  # 1) प्रश्न जाँचकर 10 तक हिस्से बनाना
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -69,7 +69,7 @@ jobs:
           title, qs, warns = parse(QUIZ)
           key = job_key(QUIZ, os.environ["VOICE"], os.environ.get("TITLE", ""))
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-              n, size = len(qs), 5           # हर मशीन पर 5 प्रश्न (व्याख्या वाले प्रश्नों में Kokoro धीमा है)
+              n = len(qs); size = max(1, -(-n // 10))   # ज़्यादा से ज़्यादा 10 मशीनें, प्रश्न बराबर बाँटो
               batches = [{"id": i // size, "only": f"{i + 1}-{min(i + size, n)}"} for i in range(0, n, size)]
               f.write(f"key={key}\ncount={n}\nbatches={json.dumps(batches)}\n")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
