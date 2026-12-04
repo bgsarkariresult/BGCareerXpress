@@ -17,7 +17,7 @@ import sys
 DEV = "ऀ-ॿ"
 LETTERS = [("a", "A", "क"), ("b", "B", "ख"), ("c", "C", "ग"), ("d", "D", "घ")]
 
-ANS_RE = re.compile(r"(?:सही\s*उत्तर|सही\s*जवाब|उत्तर|जवाब|Correct\s*Answer|Answer|Ans)\s*[:：\-–]", re.I)
+ANS_RE = re.compile(r"(?:सही\s*उत्तर|सही\s*जवाब|उत्तर|जवाब|Correct\s*Answer|Answer|Ans)\s*(?:[:：]|[\-–](?=[\s(]))", re.I)
 EXP_RE = re.compile(r"(?:व्याख्या|स्पष्टीकरण|Explanation|Solution|हल)\s*[:：\-–]", re.I)
 Q_RE = re.compile(r"(?:प्रश्न|सवाल|Question|Q)\s*[:：\-–]", re.I)
 NUM_RE = re.compile(r"(?<![\d.,/])(\d{1,3})\s*[.)।]\s*(?!\d)")
@@ -80,10 +80,26 @@ QNUM_RE = re.compile(r"(?:प्रश्न|सवाल|Question)\s*(?:सं�
 EXAM_RE = re.compile(r"\(\s*([^()]*\d{1,2}/\d{1,2}/\d{2,4}[^()]*(?:\([^()]*\))?)\s*\)")
 
 
+def strip_markdown(text):
+    """ChatGPT/Gemini जैसे जवाब से कॉपी किया टेक्स्ट (####, **, ---) -> सादा टेक्स्ट"""
+    text = re.sub(r"-{3,}\s*(?:क्या आप|अगर आप|यदि आप).*$", " ", text)            # आख़िर की बातचीत
+    text = re.sub(r"#{2,}\s*\**\s*(?:पेज|पृष्ठ|Page)\s*\d+\s*\**", " ", text)      # "### **पेज 5**"
+    text = re.sub(r"\*{2,}|#{2,}|-{3,}", " ", text)
+    text = re.sub(r"\*?\(\s*नोट\s*:[^()]*व्याख्या[^()]*(?:\([^()]*\))?[^()]*(?:पेज|मुद्रित)[^()]*\)\*?", " ", text)
+    text = re.sub(r"(?:प्रश्न|Question)\s*\d+\s*\(\s*व्याख्या[^()]*\)", " ", text)       # अगले पेज पर बची व्याख्या
+    text = text.replace("*", " ")                                                      # bullet / italic (लाइन मिटने पर "।*" भी)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def word_starts(text):
     """'प्रश्न 1', 'प्रश्न 2' ... क्रम से -> [(start, stem_start)]"""
     marks = list(QNUM_RE.finditer(text))
-    found, n, pos = [], 1, 0
+    if len(marks) < 2:
+        return []
+    # पहला नंबर 1 होना ज़रूरी नहीं (जैसे प्रश्न 28 से शुरू)
+    d, d2 = (re.match(r"\d+", text[m.end():]).group() for m in marks[:2])
+    n = next((int(d[:k]) for k in range(len(d), 0, -1) if d2.startswith(str(int(d[:k]) + 1))), int(d))
+    found, pos = [], 0
     while True:
         hit = None
         for want in (n, n + 1, n + 2):          # एक-दो नंबर छूट गए हों तब भी
@@ -109,12 +125,16 @@ def parse(raw):
     """-> (title, questions, warnings)"""
     text = re.sub(r"\s+", " ", raw.replace("：", ":")).strip()
     warnings, questions = [], []
+    markdown = bool(re.search(r"#{3,}|\*\*", text))
+    if markdown:
+        text = strip_markdown(text)
     ans_pos = [m for m in ANS_RE.finditer(text)]
     if not ans_pos:
         return clean(text[:120]), [], ["कोई 'उत्तर:' नहीं मिला — हर प्रश्न के बाद 'सही उत्तर:' या 'उत्तर:' लिखें।"]
     marked = word_starts(text)
     if marked:
-        return build(text, marked, warnings)
+        title, qs, warns = build(text, marked, warnings)
+        return ("" if markdown else title), qs, warns       # कॉपी किए जवाब की भूमिका शीर्षक नहीं
     nums = list(NUM_RE.finditer(text))
 
     # पहला प्रश्न: पहले उत्तर से पहले आने वाला वह नंबर जिसके बाद a-d विकल्प हों
@@ -204,7 +224,7 @@ def build(text, starts, warnings):
 
 def job_key(text, voice, extra=""):
     flat = re.sub(r"\s+", " ", text).strip()
-    return hashlib.sha1(("v3|" + voice + "|" + extra + "|" + flat).encode()).hexdigest()[:16]
+    return hashlib.sha1(("v4|" + voice + "|" + extra + "|" + flat).encode()).hexdigest()[:16]
 
 
 if __name__ == "__main__":
