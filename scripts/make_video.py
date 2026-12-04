@@ -104,7 +104,8 @@ def split_text(t, first=320, rest=470):
     if cur:
         parts.append(cur)
     if len(parts) > 1 and len(parts[-1]) < 80:               # आख़िरी टुकड़ा बहुत छोटा हो तो पिछले में जोड़ो
-        parts[-2] += " " + parts.pop()
+        last = parts.pop()
+        parts[-1] += " " + last
     return parts or [t]
 
 
