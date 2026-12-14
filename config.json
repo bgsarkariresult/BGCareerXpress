@@ -7,6 +7,9 @@
   "edge_voice": "hi-IN-MadhurNeural",
   "edge_rate": "+0%",
   "privacy": "unlisted",
+  "auto_privacy": "unlisted",
+  "auto_voice": "kokoro+madhur",
+  "auto_warn_below": 4,
   "playlist_id": "",
   "outro_text": "वीडियो पसंद आया हो तो लाइक करें, चैनल को सब्सक्राइब करें और अगले वीडियो में फिर मिलेंगे।",
   "tags": [

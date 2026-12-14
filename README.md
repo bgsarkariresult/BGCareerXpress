@@ -12,6 +12,14 @@
 5. **privacy**: `unlisted` (default), `private`, `public`, या `upload-nahi` (सिर्फ़ वीडियो फ़ाइल)।
 6. **Run workflow** दबाएँ। run की **Summary** में दिखेगा कि कितने प्रश्न पढ़े गए; वीडियो फ़ाइल **Artifacts** में भी मिलेगी।
 
+## रोज़ 4 वीडियो अपने-आप (कतार)
+`queue/` folder में हर वीडियो की एक `.txt` फ़ाइल डालें। **Auto Quiz** workflow रोज़ लगभग
+05:47, 11:47, 15:47 और 18:47 (IST) पर अगली फ़ाइल उठाकर वीडियो बनाता और अपलोड करता है
+(GitHub कभी-कभी देर से शुरू करता है; वीडियो बनने में भी समय लगता है)।
+- अभी परखने के लिए: **Actions → Auto Quiz (कतार) → Run workflow**
+- public करना हो: `config.json` में `"auto_privacy": "public"`
+- समय बदलना हो: `.github/workflows/auto-quiz.yml` की `cron` लाइनें (UTC में)
+
 ## टेक्स्ट का format
 ```
 जीवों में जनन (व्याख्या सहित)
