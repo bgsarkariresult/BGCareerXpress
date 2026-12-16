@@ -151,6 +151,48 @@ def from_ai(item, page):
         return None
 
 
+EXP_PROMPT = """नीचे बहुविकल्पीय प्रश्न JSON में हैं; "correct" सही उत्तर है।
+हर प्रश्न के लिए आसान हिंदी में 2-3 वाक्यों की सही व्याख्या लिखो कि वह उत्तर क्यों सही है।
+विकल्पों के अक्षर (a, b, c, d), markdown या सूची मत लिखो।
+JSON array लौटाओ: [{"id": int, "explanation": str}]
+"""
+
+
+def add_explanations(questions, key):
+    """जिन प्रश्नों में व्याख्या नहीं है, उनकी Gemini से लिखवाएँ।"""
+    todo = [q for q in questions if not q.get("exp")]
+    if not todo or not key:
+        return
+    model = load_config().get("gemini_model", "gemini-flash-latest")
+    rows = [{"id": i, "question": q["q"], "options": q["opts"], "correct": q["opts"][q["ans"]]}
+            for i, q in enumerate(todo)]
+    body = json.dumps({"contents": [{"parts": [{"text": EXP_PROMPT + json.dumps(rows, ensure_ascii=False)}]}],
+                       "generationConfig": {"responseMimeType": "application/json", "temperature": 0}}).encode()
+    req = urllib.request.Request(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        data=body, headers={"Content-Type": "application/json", "x-goog-api-key": key})
+    error = ""
+    for wait in (30, 60, 120, 0):
+        try:
+            with urllib.request.urlopen(req, timeout=240) as r:
+                res = json.load(r)
+            got = {int(x["id"]): one_line(str(x["explanation"]))
+                   for x in json.loads(res["candidates"][0]["content"]["parts"][0]["text"])}
+            if not all(got.get(i) for i in range(len(todo))):
+                raise ValueError("कुछ व्याख्या नहीं मिलीं")
+            for i, q in enumerate(todo):
+                q["exp"] = got[i]
+            return
+        except urllib.error.HTTPError as e:
+            error = f"HTTP {e.code}: {e.read().decode(errors='replace')[:300]}"
+            if e.code not in (429, 500, 502, 503, 504):
+                break
+        except (urllib.error.URLError, TimeoutError, ValueError, KeyError, IndexError, TypeError) as e:
+            error = f"{type(e).__name__}: {e}"
+        time.sleep(wait)
+    raise AiStop(error)
+
+
 def norm(text):
     return re.sub(r"[\s।,.?!:;\"'()\-–—]+", "", text)
 
@@ -334,6 +376,11 @@ def next_batch(a):
     done = st["next"] > total
     batch = []
     if len(st["carry"]) >= want_n or (done and st["carry"]):
+        try:
+            add_explanations(st["carry"][:want_n + EXTRA], gem_key)
+        except AiStop as e:
+            save_json(state_file, states)
+            stopped(e, "व्याख्या नहीं बनीं। प्रश्न सेव हैं, अगली run यहीं से चलेगी।")
         batch, st["carry"] = st["carry"][:want_n + EXTRA], st["carry"][want_n + EXTRA:]
     name = ""
     if batch:
@@ -401,6 +448,10 @@ def process(a):
     gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
     try:
         good, held, want, replies = extract(pdf, pages, pages, work, gem_key)
+    except AiStop as e:
+        stopped(e, "बाद में वही link और pages देकर दोबारा चलाएँ।")
+    try:
+        add_explanations(good, gem_key)
     except AiStop as e:
         stopped(e, "बाद में वही link और pages देकर दोबारा चलाएँ।")
     names = write_queue(title, slug, good, max(1, a.per_video))
