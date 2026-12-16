@@ -88,6 +88,6 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 ```
 
 ## थंबनेल
-4 डिज़ाइन हर भाग पर बारी-बारी से लगते हैं (`scripts/thumbnail.py`)।
+एक PDF के सभी भागों पर एक ही डिज़ाइन रहता है; 4 डिज़ाइन में से वह किताब के नाम से तय होता है (`scripts/thumbnail.py`)।
 - ट्रेन फ़ोटो: `assets/trains/`
-- `config.json`: `thumb_exam`, `thumb_year`, `thumb_line`, `thumb_design` (0 = बारी-बारी, 1-4 = हमेशा वही)
+- `config.json`: `thumb_exam`, `thumb_year`, `thumb_line`, `thumb_design` (0 = किताब के नाम से, 1-4 = हर किताब पर वही)

@@ -1,9 +1,10 @@
-"""YouTube थंबनेल (1280x720) के 4 डिज़ाइन। हर भाग पर अगला डिज़ाइन लगता है।
+"""YouTube थंबनेल (1280x720) के 4 डिज़ाइन। एक PDF (किताब) के सभी भागों पर एक ही डिज़ाइन और फ़ोटो रहती है।
 
 फ़ोटो वाले 3 डिज़ाइन assets/trains/ से फ़ोटो लेते हैं; फ़ोटो न हो तो answer-sheet वाला डिज़ाइन लगता है।
-config.json: thumb_exam, thumb_year, thumb_line, thumb_design (1-4 तय करना हो तो; 0 = बारी-बारी)
+config.json: thumb_exam, thumb_year, thumb_line, thumb_design (1-4 तय करना हो तो; 0 = किताब के नाम से अपने-आप)
 """
 import base64
+import hashlib
 import html
 import math
 import re
@@ -39,18 +40,23 @@ def is_wide(path):
         return im.width >= im.height * 1.3
 
 
-def pick(part, wide, forced=0):
+def book_name(title):
+    """'Railway Science Hindi - भाग 2' -> 'railway science hindi' (भाग हटाकर, यानी किताब का नाम)"""
+    return " ".join(re.sub(r"\s*[-–|]\s*भाग\s*\d+\s*$", "", title).lower().split())
+
+
+def pick(name, wide, forced=0):
     """wide = हर फ़ोटो चौड़ी है या नहीं। लौटाता है (डिज़ाइन 1-4, फ़ोटो का क्रमांक या None)।
 
+    चुनाव सिर्फ़ किताब के नाम से होता है, इसलिए उसके हर भाग पर वही डिज़ाइन रहता है।
     डिज़ाइन 1 और 3 पूरी चौड़ाई में फ़ोटो लगाते हैं, इसलिए उन्हें सिर्फ़ चौड़ी फ़ोटो मिलती है।
     """
-    design = forced if forced in (1, 2, 3, 4) else (part - 1) % 4 + 1
-    wides = [i for i, w in enumerate(wide) if w]
-    pool = list(range(len(wide))) if design == 2 else wides
+    seed = hashlib.md5(name.encode("utf-8")).digest()
+    design = forced if forced in (1, 2, 3, 4) else seed[0] % 4 + 1
+    pool = list(range(len(wide))) if design == 2 else [i for i, w in enumerate(wide) if w]
     if design == 4 or not pool:
         return 4, None
-    slot = {1: 0, 2: 1, 3: 1}[design] + (part - 1) // 4
-    return design, pool[slot % len(pool)]
+    return design, pool[seed[1] % len(pool)]
 
 
 @lru_cache(maxsize=1)
@@ -198,7 +204,7 @@ FIT = """() => document.querySelectorAll('[data-fit]').forEach(e => {
 def thumb_html(cfg, title, total):
     subject, part = split_title(title)
     files = photos()
-    design, i = pick(part, [is_wide(f) for f in files], int(cfg.get("thumb_design", 0)))
+    design, i = pick(book_name(title), [is_wide(f) for f in files], int(cfg.get("thumb_design", 0)))
     data = {"subject": html.escape(subject), "part": part, "total": total, "channel": cfg["channel"],
             "exam": html.escape(cfg.get("thumb_exam", "RRB NTPC")), "year": html.escape(cfg.get("thumb_year", "2026-27")),
             "line": html.escape(cfg.get("thumb_line", "EXPECTED PAPER")), "logo": logo(cfg["channel"])}

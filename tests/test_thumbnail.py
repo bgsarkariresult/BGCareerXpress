@@ -14,11 +14,13 @@ class T(unittest.TestCase):
     def test_long_name(self):
         self.assertEqual(thumbnail.split_title("8 Railway current affairs Jeet Rana - भाग 5"), ("करंट अफेयर्स", 5))
 
-    def test_rotation(self):
+    def test_one_design_per_book(self):
         wide = [True, False, True]
-        self.assertEqual([thumbnail.pick(n, wide)[0] for n in range(1, 6)], [1, 2, 3, 4, 1])
-        self.assertEqual([thumbnail.pick(n, wide)[1] for n in (1, 2, 3, 5)], [0, 1, 2, 2])
-        self.assertEqual(thumbnail.pick(2, []), (4, None))
+        picks = {thumbnail.pick(thumbnail.book_name(f"Railway Science Hindi - भाग {n}"), wide) for n in range(1, 9)}
+        self.assertEqual(len(picks), 1)
+        designs = {thumbnail.pick(f"book {n}", wide)[0] for n in range(40)}
+        self.assertEqual(designs, {1, 2, 3, 4})
+        self.assertEqual(thumbnail.pick("x", [], 2), (4, None))
 
 if __name__ == "__main__":
     unittest.main()
