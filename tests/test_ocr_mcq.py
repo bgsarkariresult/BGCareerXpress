@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-from ocr_mcq import crop_letter, hindi_only, read_block, set_answers, split_blocks, to_text  # noqa: E402
+from ocr_mcq import (clean_question, crop_letter, dedupe, hindi_only, read_block, set_answers,  # noqa: E402
+                     split_blocks, stray_latin, to_text)
 from parse_quiz import parse  # noqa: E402
 
 SCIENCE = """L. आधार राशियों के मात्रकों को क्या कहा जाता है?
@@ -75,6 +76,26 @@ class T(unittest.TestCase):
     def test_shifted_options_are_doubt(self):
         q = read_block(3, 1, "Ans. (b)\n(a) विमा का मात्रक कौन-सा है?\n(b) जूल (c) एम्पीयर\n(d) किलोग्राम (d) मीटर\nAns. (b)\n")
         self.assertTrue(q["doubt"])
+
+    def test_exam_tag_removed_from_question(self):
+        self.assertEqual(clean_question("ऊर्जा का मात्रक क्या है? RRB NTPC CBT-1, 06/06/2025 (Shift-03)"),
+                         "ऊर्जा का मात्रक क्या है?")
+
+    def test_duplicates_from_ocr_and_ai_keep_ai(self):
+        o = ["केल्विन", "न्यूटन", "जूल", "वाट"]
+        ocr = {"q": "ऊर्जा का SI AH क्या है?", "opts": o, "ans": 2, "page": 5}
+        ai = {"q": "ऊर्जा का SI मात्रक क्या है?", "opts": o, "ans": 2, "page": 5, "ai": True}
+        self.assertEqual(dedupe([ocr, ai]), [ai])
+        other = {**ai, "q": "कार्य का SI मात्रक क्या है?"}
+        self.assertEqual(len(dedupe([ai, other])), 2)
+
+    def test_broken_english_word_in_hindi_option(self):
+        self.assertTrue(stray_latin("fer फ्रेम (stationary frames)"))
+        self.assertFalse(stray_latin("स्थिर फ्रेम (stationary frames)"))
+
+    def test_pipeline_imports_and_cleans_book_title(self):
+        from pdf_to_queue import book_title
+        self.assertEqual(book_title("8. Railway_Science_Hindi_Done"), "Railway Science Hindi")
 
 
 if __name__ == "__main__":

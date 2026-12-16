@@ -21,7 +21,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from common import ROOT, load_config, load_json, save_json, sh  # noqa: E402
-from ocr_mcq import crop_letter, one_line, read_block, set_answers, split_blocks, to_text  # noqa: E402
+from ocr_mcq import (clean_question, crop_letter, dedupe, one_line, read_block, set_answers,  # noqa: E402
+                     split_blocks, to_text)
 from parse_quiz import parse  # noqa: E402
 import notify  # noqa: E402
 
@@ -138,7 +139,7 @@ def from_ai(item, page):
     """Gemini का एक item -> सवाल dict (गलत आकार हो तो None)"""
     try:
         opts = [one_line(str(o)) for o in item["options"]]
-        q = one_line(str(item["question"]))
+        q = clean_question(str(item["question"]))
         ans = str(item.get("answer") or "").strip().lower()
         num = item.get("number")
         if len(opts) != 4 or not q or not all(opts):
@@ -211,12 +212,8 @@ def merge(found, want, replies):
                 else:
                     good.append(x)
     good.sort(key=lambda q: (q["page"], q["num"] or 0))
-    final, seen = [], set()
-    for q in good:                              # दो pages भेजने से दोहराव
-        mark = (norm(q["q"]), tuple(map(norm, q["opts"])))
-        if mark in seen:
-            continue
-        seen.add(mark)
+    final = []
+    for q in dedupe(good):                      # दो pages भेजने से या OCR+AI से दोहराव
         if to_text(q):
             final.append(q)
         else:
@@ -289,6 +286,12 @@ def stopped(error, note):
     raise SystemExit(msg)
 
 
+def book_title(stem):
+    """8. Railway_Science_Hindi_Done -> Railway Science Hindi"""
+    name = re.sub(r"^\s*\d+\s*[.)\-_]+", "", stem).replace("_", " ")
+    return one_line(re.sub(r"(?i)\b(done|final|copy)\b", "", name)) or stem
+
+
 def next_batch(a):
     """pdfs/ की पहली किताब से अगली एक फ़ाइल।"""
     books = sorted(p for p in (ROOT / "pdfs").glob("*") if p.suffix.lower() == ".pdf")
@@ -309,7 +312,7 @@ def next_batch(a):
     work = ROOT / "work" / "pdf" / digest[:12]
     work.mkdir(parents=True, exist_ok=True)
     total = int(re.search(r"Pages:\s*(\d+)", sh(["pdfinfo", str(book)])).group(1))
-    title = a.title or book.stem
+    title = a.title or book_title(book.stem)
     slug = (re.sub(r"[^\wऀ-ॿ]+", "-", book.stem).strip("-") or "pdf") + "-" + digest[:4]
     want_n, start, held_n = max(1, a.per_video), st["next"], 0
 
@@ -321,7 +324,7 @@ def next_batch(a):
         except AiStop as e:
             save_json(state_file, states)
             stopped(e, f"page {page} पर रुका। अगली run यहीं से चलेगी।")
-        st["carry"] += good
+        st["carry"] = dedupe(st["carry"] + good)
         if held:
             write_review(slug, held)
             held_n += len(held)

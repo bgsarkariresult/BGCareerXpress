@@ -4,6 +4,7 @@
 OCR में विकल्प के अक्षर अक्सर गलत पढ़े जाते हैं ((c) -> (०)), इसलिए विकल्प क्रम से पहचाने जाते हैं।
 उत्तर का अक्षर साफ़ a-d न हो तो सवाल "शक वाला" माना जाता है — अंदाज़ा नहीं लगाया जाता।
 """
+import difflib
 import re
 
 from parse_quiz import parse
@@ -20,6 +21,53 @@ FORMULA = re.compile(r"[»«#^{}\\=]|\d\s*[x×]\s*\d")                 # OCR घ
 
 def one_line(t):
     return re.sub(r"\s+", " ", t).strip(" •*»|_\"'-–—")
+
+
+TAG = re.compile(r"[\s(_\[]*\b(?:RRB|RPF|SSC|UPSC)\b.{0,60}?\d{1,2}/\d{1,2}/\d{4}(?:\s*\(\s*Shift[^)]*\))?[\s)\]]*")
+JUNK = re.compile(r"CLICK|\|")
+
+
+def clean_question(text):
+    """प्रश्न के साथ चिपका परीक्षा का नाम और आख़िर का बचा शब्द हटाएँ (वरना आवाज़ में बोला जाता है)।"""
+    text = one_line(TAG.sub(" ", text))
+    return re.sub(r"\?\s+\S{1,6}$", "?", text)
+
+
+def stray_latin(text):
+    """हिंदी के बीच अधूरा अंग्रेज़ी शब्द (जैसे "fer फ्रेम") = OCR की गड़बड़"""
+    bare = re.sub(r"\([^)]*\)", " ", text)
+    return bool(DEV.search(bare) and re.search(r"(?<![A-Za-z])(?!rpm\b)[a-z]{3,}(?![A-Za-z])", bare))
+
+
+def key_of(text):
+    return re.sub(r"[\s।,.?!:;\"'“”‘’()\[\]\-–—_]+", "", text)
+
+
+def ratio(a, b):
+    return difflib.SequenceMatcher(None, key_of(a), key_of(b)).ratio()
+
+
+def same_question(a, b):
+    """दो बार आया एक ही प्रश्न? (एक OCR से और एक AI से हो तो वर्तनी का फ़र्क ज़्यादा चलता है)"""
+    if a["ans"] != b["ans"] or ratio(" ".join(a["opts"]), " ".join(b["opts"])) < 0.85:
+        return False
+    short, long = sorted((key_of(a["q"]), key_of(b["q"])), key=len)
+    if len(short) > 20 and short in long:
+        return True
+    mixed = bool(a.get("ai")) != bool(b.get("ai")) and a.get("page") == b.get("page")
+    return ratio(a["q"], b["q"]) > (0.6 if mixed else 0.9)
+
+
+def dedupe(questions):
+    """दोहराए प्रश्न हटाएँ; AI वाला या छोटा (बिना कचरे वाला) रूप रखें।"""
+    out = []
+    for q in questions:
+        k = next((i for i, u in enumerate(out) if same_question(u, q)), None)
+        if k is None:
+            out.append(q)
+        elif (bool(q.get("ai")), -len(q["q"])) > (bool(out[k].get("ai")), -len(out[k]["q"])):
+            out[k] = q
+    return out
 
 
 def hindi_only(text):
@@ -97,7 +145,7 @@ def read_block(number, page, block):
         q["doubt"] = "4 विकल्प नहीं मिले"
         return q
     stem = "\n".join(ln for ln in block[:marks[0].start()].split("\n") if not EXAM.search(ln))
-    q["q"] = hindi_only(stem)
+    q["q"] = clean_question(hindi_only(stem))
     tail = block[marks[3].end():]
     cut = [m.start() for m in (EXP.search(tail), ANS.search(tail)) if m]
     last_end = marks[3].end() + (min(cut) if cut else len(tail))
@@ -114,6 +162,8 @@ def read_block(number, page, block):
         q["exp"] = ""                         # गलत अंक पढ़कर सुनाने से अच्छा व्याख्या न हो
     if not q["q"] or not all(q["opts"]):
         q["doubt"] = "प्रश्न या विकल्प खाली"
+    elif JUNK.search(q["q"]) or any(stray_latin(o) for o in q["opts"]):
+        q["doubt"] = "OCR में कचरा/अधूरे शब्द"
     elif len(one_line(q["q"])) < 10 or "Ans" in q["q"] or any(
             MARK.search(o) and not PLAIN.search(o[:MARK.search(o).start()]) or "(d)" in o or "RRB" in o or "?" in o
             for o in q["opts"]):
