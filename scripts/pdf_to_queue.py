@@ -2,6 +2,7 @@
 """PDF -> queue/*.txt : पहले OCR, शक वाले pages पर ही Gemini।
 
 GitHub Actions में inputs event फ़ाइल से पढ़े जाते हैं (ताकि PDF का link log में न दिखे)।
+pdf_link न हो तो pdfs/ folder की हर PDF चलती है, और पूरी होने पर folder से हट जाती है।
 लोकल: python scripts/pdf_to_queue.py --pdf book.pdf --pages 5-6 --title "विज्ञान"
 """
 import argparse
@@ -265,14 +266,37 @@ def inputs():
         i = load_json(event).get("inputs") or {}
         a.url, a.pages, a.title = i.get("pdf_link", ""), i.get("pages") or "", i.get("title") or ""
         a.per_video = int(i.get("per_video") or 25)
-    if not (a.pdf or a.url):
-        ap.error("--pdf या pdf_link चाहिए")
     return a
+
+
+def file_hash(path):
+    h = hashlib.sha1()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def main():
     a = inputs()
-    key = hashlib.sha1(f"{a.url or a.pdf}|{a.pages}".encode()).hexdigest()[:12]
+    if a.pdf or a.url:
+        process(a)
+        return
+    books = sorted(p for p in (ROOT / "pdfs").glob("*") if p.suffix.lower() == ".pdf")
+    if not books:
+        raise SystemExit("pdfs/ folder में कोई PDF नहीं, और pdf_link भी खाली है।")
+    for book in books:
+        complete = process(argparse.Namespace(pdf=str(book), url="", pages=a.pages,
+                                   title=a.title if a.title and len(books) == 1 else book.stem,
+                                   per_video=a.per_video))
+        if complete:
+            book.unlink()                       # रुका या AI के बिना अधूरा रहा तो फ़ाइल रहेगी
+
+
+def process(a):
+    # नाम नहीं, फ़ाइल के अंदर से पहचान — उसी नाम की नई PDF पर पुराना OCR न लगे
+    source = a.url or file_hash(a.pdf)
+    key = hashlib.sha1(f"{source}|{a.pages}".encode()).hexdigest()[:12]
     work = ROOT / "work" / "pdf" / key
     work.mkdir(parents=True, exist_ok=True)
     pdf = Path(a.pdf) if a.pdf else work / "book.pdf"
@@ -320,6 +344,7 @@ def main():
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write(report.replace("\n", "  \n") + "\n")
     notify.send(report)
+    return bool(gem_key) or not want
 
 
 if __name__ == "__main__":

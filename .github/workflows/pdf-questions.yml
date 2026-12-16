@@ -2,11 +2,14 @@ name: PDF से प्रश्न
 
 # PDF -> OCR (शक वाले pages पर Gemini) -> queue/ की .txt फ़ाइलें। वीडियो "Auto Quiz" बनाता है।
 on:
+  push:
+    branches: ["main"]
+    paths: ["pdfs/**.pdf", "pdfs/**.PDF"]
   workflow_dispatch:
     inputs:
       pdf_link:
-        description: "PDF का Google Drive link (Share: Anyone with the link)"
-        required: true
+        description: "Google Drive link (खाली = pdfs/ folder की PDF)"
+        required: false
         type: string
       pages:
         description: "कौन-से pages, जैसे 5-30 (खाली = पूरी किताब)"
@@ -15,8 +18,9 @@ on:
         default: ""
       title:
         description: "वीडियो का शीर्षक, जैसे रेलवे विज्ञान"
-        required: true
+        required: false
         type: string
+        default: ""
       per_video:
         description: "एक वीडियो में कितने प्रश्न"
         required: false
@@ -48,18 +52,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y tesseract-ocr tesseract-ocr-hin poppler-utils imagemagick
 
-      # link log में न छपे, इसलिए inputs event फ़ाइल से पढ़े जाते हैं
-      - name: काम की पहचान
-        id: key
-        run: |
-          python3 -c "import json,os,hashlib; i=json.load(open(os.environ['GITHUB_EVENT_PATH'],encoding='utf-8'))['inputs']; print('key=' + hashlib.sha1((i['pdf_link']+'|'+(i.get('pages') or '')).encode()).hexdigest()[:12])" >> "$GITHUB_OUTPUT"
-
       - name: पिछला अधूरा काम वापस लाएँ
         uses: actions/cache/restore@v4
         with:
           path: work/pdf
-          key: pdf-${{ steps.key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: pdf-${{ steps.key.outputs.key }}-
+          key: pdf-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: pdf-
 
       - name: PDF से प्रश्न निकालें
         env:
@@ -77,13 +75,14 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: work/pdf
-          key: pdf-${{ steps.key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: pdf-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: कतार repo में सेव
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for d in queue review; do [ -d "$d" ] && git add -A "$d"; done
+          for d in queue review pdfs; do [ -d "$d" ] && git add -A "$d"; done
           git diff --cached --quiet && exit 0
           git commit -m "PDF से नए प्रश्न कतार में"
           for i in 1 2 3 4 5; do

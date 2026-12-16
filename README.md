@@ -21,7 +21,12 @@
 - समय बदलना हो: `.github/workflows/auto-quiz.yml` की `cron` लाइनें (UTC में)
 
 ## PDF से प्रश्न अपने-आप
-**Actions → PDF से प्रश्न → Run workflow**: PDF का Google Drive link (Share: *Anyone with the link*), pages (जैसे `5-30`) और शीर्षक दें।
+**सबसे आसान:** `pdfs/` folder खोलें → **Add file → Upload files** → PDF डालें → **Commit changes**। काम अपने-आप शुरू होगा; पूरी किताब चलेगी और फ़ाइल का नाम शीर्षक बनेगा। पूरा होने पर PDF folder से हट जाती है।
+browser से 25 MB तक की फ़ाइल ही upload होती है।
+
+⚠️ repo public है: PDF कोई भी download कर सकता है, और हटाने के बाद भी git history में रहती है।
+
+**सिर्फ़ कुछ pages:** **Actions → PDF से प्रश्न → Run workflow** में Google Drive link (Share: *Anyone with the link*), pages (जैसे `5-30`) और शीर्षक दें।
 - हर page OCR से पढ़ा जाता है; सिर्फ़ शक वाले pages की तस्वीर Gemini को जाती है। AI उत्तर खुद हल नहीं करता।
 - साफ़ प्रश्न `queue/` में (वहाँ से **Auto Quiz** वीडियो बनाता है), अधूरे प्रश्न `review/` में।
 - पहले secret `GEMINI_API_KEY` डालें। उसके बिना सिर्फ़ OCR वाले साफ़ प्रश्न आएँगे।
