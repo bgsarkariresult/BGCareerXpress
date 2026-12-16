@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from common import ROOT, duration, load_config, save_json, sh  # noqa: E402
 from parse_quiz import parse  # noqa: E402
 import thumbnail  # noqa: E402
+import youtube_meta  # noqa: E402
 import notify  # noqa: E402
 
 L = "ABCD"
@@ -601,19 +602,11 @@ def run():
         at += duration(f)
 
     has_exp = any(q.get("exp") for q in qs)
-    suffix = " (व्याख्या सहित)" if has_exp and "व्याख्या" not in title else ""
-    if title == cfg.get("default_title", "महत्वपूर्ण प्रश्न"):
-        yt_title = f"{total} महत्वपूर्ण प्रश्न{suffix} | {cfg['channel']}"
-    else:
-        yt_title = f"{title} | {total} महत्वपूर्ण प्रश्न{suffix}"
-    if len(yt_title) > 100:
-        yt_title = title[:100]
-    yt_title = yt_safe(yt_title)
-    desc = build_description(f"{title} — {total} महत्वपूर्ण प्रश्न, 4 विकल्प, 5 सेकंड टाइमर और सही उत्तर" + (" व्याख्या के साथ" if has_exp else "") + "।\n\n"
-            "⏱ Timestamps:\n",
+    meta = youtube_meta.build(cfg, title, total, has_exp)
+    yt_title = yt_safe(meta["title"])
+    desc = build_description(meta["intro"] + "\n\n⏱ Timestamps:\n",
             [f"{mmss(s)} {lab}" for lab, s in stamps],
-            f"\n\n📌 {cfg['channel']} को सब्सक्राइब करें और रोज़ अभ्यास करें।\n" +
-            " ".join(cfg.get("hashtags", [])))
+            f"\n\n📌 {cfg['channel']} को सब्सक्राइब करें और रोज़ अभ्यास करें।\n" + " ".join(meta["hashtags"]))
     thumb = work / "thumb.jpg"            # JPEG: YouTube की 2 MB सीमा के अंदर
     try:
         sh2 = Shooter(cfg, tmp)
@@ -623,7 +616,7 @@ def run():
         print("थंबनेल नहीं बना:", e)
         thumb = None
     save_json(work / "meta.json", {"file": str(final.resolve()), "title": yt_title, "description": desc,
-                                   "tags": cfg.get("tags", []), "thumbnail": str(thumb.resolve()) if thumb else None,
+                                   "tags": meta["tags"], "playlist": meta["playlist"], "thumbnail": str(thumb.resolve()) if thumb else None,
                                    "duration": round(duration(final)), "count": total, "warnings": warns})
     save_json(work / "status.json", {"ok": True, "failed": [], "total": total})
     shutil.rmtree(tmp, ignore_errors=True)

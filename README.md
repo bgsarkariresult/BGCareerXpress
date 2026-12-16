@@ -87,6 +87,10 @@ python scripts/parse_quiz.py quiz.txt                       # सिर्फ़
 python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokoro
 ```
 
+## YouTube title, tags, playlist
+- title, विवरण, tags, hashtags विषय के हिसाब से बनते हैं (`scripts/youtube_meta.py`)।
+- हर PDF के भाग एक playlist में जुड़ते हैं। इसके लिए YT_TOKEN में `youtube` या `youtube.force-ssl` scope चाहिए।
+
 ## थंबनेल
 एक PDF के सभी भागों पर एक ही डिज़ाइन रहता है; 4 डिज़ाइन में से वह किताब के नाम से तय होता है (`scripts/thumbnail.py`)।
 - ट्रेन फ़ोटो: `assets/trains/`

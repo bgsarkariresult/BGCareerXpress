@@ -58,6 +58,37 @@ def credentials():
                        scopes=scopes)
 
 
+def find_or_create_playlist(yt, title, privacy):
+    """इसी नाम की playlist हो तो उसका id, नहीं तो नई बनाओ।"""
+    page = None
+    while True:
+        res = yt.playlists().list(part="snippet", mine=True, maxResults=50, pageToken=page).execute()
+        for item in res.get("items", []):
+            if item["snippet"]["title"] == title:
+                return item["id"]
+        page = res.get("nextPageToken")
+        if not page:
+            break
+    body = {"snippet": {"title": title, "defaultLanguage": "hi"}, "status": {"privacyStatus": privacy}}
+    return yt.playlists().insert(part="snippet,status", body=body).execute()["id"]
+
+
+def add_to_playlists(yt, cfg, meta, vid, privacy):
+    """किताब वाली playlist और config की playlist_id में जोड़ो। न जुड़े तो वीडियो अपलोड फिर भी पूरा माना जाता है।"""
+    try:
+        ids = [cfg.get("playlist_id")]
+        if meta.get("playlist"):
+            ids.append(find_or_create_playlist(yt, meta["playlist"], privacy))
+        for pid in filter(None, ids):
+            yt.playlistItems().insert(part="snippet", body={"snippet": {"playlistId": pid,
+                                      "resourceId": {"kind": "youtube#video", "videoId": vid}}}).execute()
+    except Exception as e:  # noqa: BLE001
+        print("प्लेलिस्ट में नहीं जुड़ा:", e)
+        hint = ("\nYT_TOKEN में playlist की अनुमति (scope youtube या youtube.force-ssl) नहीं है, token दोबारा बनाना होगा।"
+                if "insufficient" in str(e).lower() else "")
+        send(f"⚠️ वीडियो अपलोड हो गया, पर playlist में नहीं जुड़ा\n{str(e)[:300]}{hint}")
+
+
 def main():
     try:
         run()
@@ -122,12 +153,7 @@ def run():
             yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(m["thumbnail"])).execute()
         except Exception as e:  # noqa: BLE001  (थंबनेल के लिए चैनल verified होना चाहिए)
             print("थंबनेल नहीं लगा:", e)
-    if cfg.get("playlist_id"):
-        try:
-            yt.playlistItems().insert(part="snippet", body={"snippet": {"playlistId": cfg["playlist_id"],
-                                      "resourceId": {"kind": "youtube#video", "videoId": vid}}}).execute()
-        except Exception as e:  # noqa: BLE001
-            print("प्लेलिस्ट में नहीं जुड़ा:", e)
+    add_to_playlists(yt, cfg, m, vid, privacy)
     send(f"✅ {cfg['channel']}: वीडियो अपलोड हो गया ({privacy})\n{m['title']}\n{url}")
 
 
