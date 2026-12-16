@@ -74,6 +74,14 @@ jobs:
           done
           exit 1
 
+      - name: कतार खाली है तो PDF से प्रश्न मँगाएँ
+        if: steps.pick.outputs.file == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls pdfs/*.[pP][dD][fF] >/dev/null 2>&1 || exit 0
+          gh workflow run pdf-questions.yml --ref "$GITHUB_REF_NAME"
+
   # 2) हर मशीन 5 प्रश्न बनाती है
   build:
     needs: plan
