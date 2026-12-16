@@ -2,11 +2,6 @@ name: Auto Quiz (कतार)
 
 # रोज़ 4 बार queue/ की अगली फ़ाइल से वीडियो। समय UTC में है (IST = UTC + 5:30)।
 on:
-  schedule:
-    - cron: "17 0 * * *"    # 05:47 IST  (सुबह की पढ़ाई)
-    - cron: "17 6 * * *"    # 11:47 IST  (दोपहर)
-    - cron: "17 10 * * *"   # 15:47 IST  (कोचिंग/कॉलेज के बाद)
-    - cron: "17 13 * * *"   # 18:47 IST  (शाम की पढ़ाई)
   workflow_dispatch:
 
 permissions:
