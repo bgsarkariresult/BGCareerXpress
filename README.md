@@ -20,6 +20,15 @@
 - public करना हो: `config.json` में `"auto_privacy": "public"`
 - समय बदलना हो: `.github/workflows/auto-quiz.yml` की `cron` लाइनें (UTC में)
 
+## PDF से प्रश्न अपने-आप
+**Actions → PDF से प्रश्न → Run workflow**: PDF का Google Drive link (Share: *Anyone with the link*), pages (जैसे `5-30`) और शीर्षक दें।
+- हर page OCR से पढ़ा जाता है; सिर्फ़ शक वाले pages की तस्वीर Gemini को जाती है। AI उत्तर खुद हल नहीं करता।
+- साफ़ प्रश्न `queue/` में (वहाँ से **Auto Quiz** वीडियो बनाता है), अधूरे प्रश्न `review/` में।
+- पहले secret `GEMINI_API_KEY` डालें। उसके बिना सिर्फ़ OCR वाले साफ़ प्रश्न आएँगे।
+- Gemini limit पर काम रुके तो बाद में वही link और pages देकर दोबारा चलाएँ; हो चुके pages दोबारा नहीं जाते।
+- एक बार पूरा हो चुका काम दोबारा न चलाएँ, नहीं तो वही प्रश्न फिर कतार में आएँगे।
+- पहली बार 5-10 pages चलाकर `queue/` की फ़ाइल किताब से मिला लें; OCR में वर्तनी की छोटी गलती रह सकती है।
+
 ## टेक्स्ट का format
 ```
 जीवों में जनन (व्याख्या सहित)

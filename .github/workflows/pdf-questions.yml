@@ -1,0 +1,93 @@
+name: PDF से प्रश्न
+
+# PDF -> OCR (शक वाले pages पर Gemini) -> queue/ की .txt फ़ाइलें। वीडियो "Auto Quiz" बनाता है।
+on:
+  workflow_dispatch:
+    inputs:
+      pdf_link:
+        description: "PDF का Google Drive link (Share: Anyone with the link)"
+        required: true
+        type: string
+      pages:
+        description: "कौन-से pages, जैसे 5-30 (खाली = पूरी किताब)"
+        required: false
+        type: string
+        default: ""
+      title:
+        description: "वीडियो का शीर्षक, जैसे रेलवे विज्ञान"
+        required: true
+        type: string
+      per_video:
+        description: "एक वीडियो में कितने प्रश्न"
+        required: false
+        type: string
+        default: "25"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pdf-questions
+  cancel-in-progress: false
+
+jobs:
+  pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-hin poppler-utils imagemagick
+
+      # link log में न छपे, इसलिए inputs event फ़ाइल से पढ़े जाते हैं
+      - name: काम की पहचान
+        id: key
+        run: |
+          python3 -c "import json,os,hashlib; i=json.load(open(os.environ['GITHUB_EVENT_PATH'],encoding='utf-8'))['inputs']; print('key=' + hashlib.sha1((i['pdf_link']+'|'+(i.get('pages') or '')).encode()).hexdigest()[:12])" >> "$GITHUB_OUTPUT"
+
+      - name: पिछला अधूरा काम वापस लाएँ
+        uses: actions/cache/restore@v4
+        with:
+          path: work/pdf
+          key: pdf-${{ steps.key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: pdf-${{ steps.key.outputs.key }}-
+
+      - name: PDF से प्रश्न निकालें
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python scripts/pdf_to_queue.py
+
+      - name: PDF को cache से बाहर रखें
+        if: always()
+        run: rm -f work/pdf/*/book.pdf work/pdf/*/book.part
+
+      - name: हो चुका काम सेव करें
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: work/pdf
+          key: pdf-${{ steps.key.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: कतार repo में सेव
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for d in queue review; do [ -d "$d" ] && git add -A "$d"; done
+          git diff --cached --quiet && exit 0
+          git commit -m "PDF से नए प्रश्न कतार में"
+          for i in 1 2 3 4 5; do
+            git pull --rebase && git push && exit 0
+            sleep 10
+          done
+          exit 1
