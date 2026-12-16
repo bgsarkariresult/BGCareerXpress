@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: auto-quiz
@@ -265,3 +266,11 @@ jobs:
             sleep 10
           done
           exit 1
+
+      - name: कतार खाली हो तो PDF से अगले प्रश्न
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls queue/*.txt >/dev/null 2>&1 && exit 0
+          ls pdfs/*.[pP][dD][fF] >/dev/null 2>&1 || exit 0
+          gh workflow run pdf-questions.yml --ref "$GITHUB_REF_NAME"
