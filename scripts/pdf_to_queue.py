@@ -2,7 +2,8 @@
 """PDF -> queue/*.txt : पहले OCR, शक वाले pages पर ही Gemini।
 
 GitHub Actions में inputs event फ़ाइल से पढ़े जाते हैं (ताकि PDF का link log में न दिखे)।
-pdf_link न हो तो pdfs/ folder की हर PDF चलती है, और पूरी होने पर folder से हट जाती है।
+pdf_link न हो तो pdfs/ की PDF से हर बार सिर्फ़ एक फ़ाइल (25-30 प्रश्न) बनती है; अगली बार वहीं से आगे।
+कहाँ तक पढ़ा, यह pdfs/progress.json में रहता है। किताब ख़त्म होने पर PDF हट जाती है।
 लोकल: python scripts/pdf_to_queue.py --pdf book.pdf --pages 5-6 --title "विज्ञान"
 """
 import argparse
@@ -23,6 +24,9 @@ from common import ROOT, load_config, load_json, save_json, sh  # noqa: E402
 from ocr_mcq import crop_letter, one_line, read_block, set_answers, split_blocks, to_text  # noqa: E402
 from parse_quiz import parse  # noqa: E402
 import notify  # noqa: E402
+
+EXTRA = 5                  # per_video 25 हो तो एक फ़ाइल में ज़्यादा से ज़्यादा 30
+MAX_PAGES = 80             # एक run में इससे ज़्यादा page नहीं
 
 PROMPT = """These are page images from an Indian competitive-exam MCQ book or lecture slide.
 Copy every multiple-choice question that is visible. Return a JSON array; each item:
@@ -165,7 +169,8 @@ def plan_ai(pages, texts, found):
             nxt = found[k + 1]["num"] if k + 1 < len(found) else None
             if q["num"] and nxt and 1 < nxt - q["num"] <= 4:
                 missing.update(n for n in range(q["num"] + 1, nxt) if n not in nums)
-        looks_mcq = not here and (texts[page].count(")") >= 2 or "?" in texts[page])
+        looks_mcq = (not here and (texts[page].count(")") >= 2 or "?" in texts[page])
+                     and not re.match(r"\W*Answer\s*:", texts[page]))     # उत्तर वाली slide पहले ही भेजी जा चुकी
         lost = bool(here) and texts[page].count("Ans") > len(here) + 1
         if lost:
             missing.add("lost")
@@ -248,9 +253,100 @@ def write_review(slug, held):
         letter = "?" if q["ans"] is None else "abcd"[q["ans"]]
         opts = "".join(f"({c}) {o}\n" for c, o in zip("abcd", q["opts"]))
         rows.append(f"page {q['page']}, प्रश्न {q['num'] or '?'} — {q['doubt']}\n"
-                    f"{q['q']}\n{opts}सही उत्तर: ({letter})\n")
+                    f"{q['q']}\n{opts}सही उत्तर: ({letter})\n\n")
     (ROOT / "review").mkdir(exist_ok=True)
-    (ROOT / "review" / f"{slug}.txt").write_text("\n".join(rows), encoding="utf-8")
+    with open(ROOT / "review" / f"{slug}.txt", "a", encoding="utf-8") as f:
+        f.write("".join(rows))
+
+
+def extract(pdf, pages, keep, work, gem_key):
+    """pages पढ़ें; keep वाले pages से शुरू होने वाले प्रश्न -> (साफ़, रुके, AI चाहिए वाले, AI के जवाब)"""
+    texts = {p: ocr_page(pdf, p, work) for p in pages}
+    found = [read_block(*b) for b in split_blocks([(p, texts[p]) for p in pages])]
+    want = {p: v for p, v in plan_ai(pages, texts, found).items() if p in keep}
+    replies = {}
+    if gem_key:
+        model = load_config().get("gemini_model", "gemini-flash-latest")
+        for page, (send, _) in want.items():
+            replies[page] = ask_gemini(pdf, send, work, gem_key, model)
+            print(f"Gemini page {page}", flush=True)
+    good, held = merge([q for q in found if q["page"] in keep], want, replies)
+    return good, held, want, replies
+
+
+def summary(lines):
+    report = "\n".join(lines)
+    print(report)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+            f.write(report.replace("\n", "  \n") + "\n")
+    notify.send(report)
+
+
+def stopped(error, note):
+    msg = f"⏸️ PDF का काम रुका (Gemini): {error}\n{note}\n" + notify.run_link()
+    notify.send(msg)
+    raise SystemExit(msg)
+
+
+def next_batch(a):
+    """pdfs/ की पहली किताब से अगली एक फ़ाइल।"""
+    books = sorted(p for p in (ROOT / "pdfs").glob("*") if p.suffix.lower() == ".pdf")
+    if not books:
+        print("pdfs/ में कोई PDF नहीं।")
+        return
+    gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not gem_key:
+        raise SystemExit("GEMINI_API_KEY secret डालें, तभी किताब आगे पढ़ी जाएगी (वरना शक वाले प्रश्न छूट जाएँगे)।")
+    book = books[0]
+    state_file = ROOT / "pdfs" / "progress.json"
+    states = load_json(state_file) if state_file.exists() else {}
+    digest = file_hash(book)
+    st = states.get(book.name)
+    if not st or st.get("hash") != digest:
+        st = {"hash": digest, "next": 1, "part": 1, "carry": []}
+    states[book.name] = st
+    work = ROOT / "work" / "pdf" / digest[:12]
+    work.mkdir(parents=True, exist_ok=True)
+    total = int(re.search(r"Pages:\s*(\d+)", sh(["pdfinfo", str(book)])).group(1))
+    title = a.title or book.stem
+    slug = (re.sub(r"[^\wऀ-ॿ]+", "-", book.stem).strip("-") or "pdf") + "-" + digest[:4]
+    want_n, start, held_n = max(1, a.per_video), st["next"], 0
+
+    while len(st["carry"]) < want_n and st["next"] <= total and st["next"] - start < MAX_PAGES:
+        page = st["next"]
+        pages = [page, page + 1] if page < total else [page]   # अगला page: अधूरा प्रश्न पूरा करने के लिए
+        try:
+            good, held, _, _ = extract(book, pages, [page], work, gem_key)
+        except AiStop as e:
+            save_json(state_file, states)
+            stopped(e, f"page {page} पर रुका। अगली run यहीं से चलेगी।")
+        st["carry"] += good
+        if held:
+            write_review(slug, held)
+            held_n += len(held)
+        st["next"] = page + 1
+        print(f"page {page}/{total}: {len(good)} प्रश्न (कुल {len(st['carry'])})", flush=True)
+
+    done = st["next"] > total
+    batch = []
+    if len(st["carry"]) >= want_n or (done and st["carry"]):
+        batch, st["carry"] = st["carry"][:want_n + EXTRA], st["carry"][want_n + EXTRA:]
+    name = ""
+    if batch:
+        text, count = queue_text(f"{title} - भाग {st['part']}", batch)
+        name = f"{slug}-{st['part']:03d}.txt"
+        (ROOT / "queue").mkdir(exist_ok=True)
+        (ROOT / "queue" / name).write_text(text, encoding="utf-8")
+        st["part"] += 1
+    if done and not st["carry"]:
+        del states[book.name]
+        book.unlink()
+    save_json(state_file, states)
+    summary([f"📘 {book.name}: page {start}-{st['next'] - 1} (कुल {total})",
+             f"नई फ़ाइल: {name} — {len(batch)} प्रश्न" if name else "अभी पूरे प्रश्न नहीं हुए, अगली run आगे पढ़ेगी।",
+             f"अगली बार के लिए बचे: {len(st['carry'])}, रुके (review/): {held_n}"]
+            + (["✅ किताब पूरी हुई।"] if done and not st["carry"] else []))
 
 
 def inputs():
@@ -281,20 +377,12 @@ def main():
     a = inputs()
     if a.pdf or a.url:
         process(a)
-        return
-    books = sorted(p for p in (ROOT / "pdfs").glob("*") if p.suffix.lower() == ".pdf")
-    if not books:
-        raise SystemExit("pdfs/ folder में कोई PDF नहीं, और pdf_link भी खाली है।")
-    for book in books:
-        complete = process(argparse.Namespace(pdf=str(book), url="", pages=a.pages,
-                                   title=a.title if a.title and len(books) == 1 else book.stem,
-                                   per_video=a.per_video))
-        if complete:
-            book.unlink()                       # रुका या AI के बिना अधूरा रहा तो फ़ाइल रहेगी
+    else:
+        next_batch(a)
 
 
 def process(a):
-    # नाम नहीं, फ़ाइल के अंदर से पहचान — उसी नाम की नई PDF पर पुराना OCR न लगे
+    """Drive link या --pdf: दिए गए सारे pages एक साथ।"""
     source = a.url or file_hash(a.pdf)
     key = hashlib.sha1(f"{source}|{a.pages}".encode()).hexdigest()[:12]
     work = ROOT / "work" / "pdf" / key
@@ -307,27 +395,11 @@ def process(a):
     title = one_line(a.title) or "क्विज़"
     slug = (re.sub(r"[^\wऀ-ॿ]+", "-", a.title).strip("-") or "pdf") + "-" + key[:4]
 
-    texts = {}
-    for n, p in enumerate(pages, 1):
-        texts[p] = ocr_page(pdf, p, work)
-        print(f"OCR page {p} ({n}/{len(pages)})", flush=True)
-    found = [read_block(*b) for b in split_blocks([(p, texts[p]) for p in pages])]
-    want = plan_ai(pages, texts, found)
-
-    gem_key, replies = os.environ.get("GEMINI_API_KEY", "").strip(), {}
-    if gem_key:
-        model = load_config().get("gemini_model", "gemini-flash-latest")
-        for page, (send, _) in want.items():
-            try:
-                replies[page] = ask_gemini(pdf, send, work, gem_key, model)
-            except AiStop as e:
-                msg = (f"⏸️ PDF का काम रुका (Gemini): {e}\n{len(replies)}/{len(want)} pages हो चुके हैं। "
-                       "बाद में वही link और pages देकर दोबारा चलाएँ।\n" + notify.run_link())
-                notify.send(msg)
-                raise SystemExit(msg)
-            print(f"Gemini page {page}", flush=True)
-
-    good, held = merge(found, want, replies)
+    gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    try:
+        good, held, want, replies = extract(pdf, pages, pages, work, gem_key)
+    except AiStop as e:
+        stopped(e, "बाद में वही link और pages देकर दोबारा चलाएँ।")
     names = write_queue(title, slug, good, max(1, a.per_video))
     if held:
         write_review(slug, held)
@@ -338,13 +410,7 @@ def process(a):
              "फ़ाइलें: " + (", ".join(names) or "कोई नहीं")]
     if want and not gem_key:
         lines.append(f"⚠️ GEMINI_API_KEY नहीं है — {len(want)} pages AI के बिना रह गए।")
-    report = "\n".join(lines)
-    print(report)
-    if os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-            f.write(report.replace("\n", "  \n") + "\n")
-    notify.send(report)
-    return bool(gem_key) or not want
+    summary(lines)
 
 
 if __name__ == "__main__":

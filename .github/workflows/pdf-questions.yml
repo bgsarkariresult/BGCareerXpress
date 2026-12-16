@@ -1,7 +1,13 @@
 name: PDF से प्रश्न
 
 # PDF -> OCR (शक वाले pages पर Gemini) -> queue/ की .txt फ़ाइलें। वीडियो "Auto Quiz" बनाता है।
+# pdfs/ की किताब से एक बार में एक फ़ाइल (25-30 प्रश्न)। कतार खाली हो तभी अपने-आप अगली बनती है।
 on:
+  schedule:                 # Auto Quiz से करीब 1 घंटा पहले (UTC)
+    - cron: "17 23 * * *"
+    - cron: "17 5 * * *"
+    - cron: "17 9 * * *"
+    - cron: "17 12 * * *"
   push:
     branches: ["main"]
     paths: ["pdfs/**.pdf", "pdfs/**.PDF"]
@@ -22,7 +28,7 @@ on:
         type: string
         default: ""
       per_video:
-        description: "एक वीडियो में कितने प्रश्न"
+        description: "एक फ़ाइल में कम से कम कितने प्रश्न (ज़्यादा से ज़्यादा 5 और)"
         required: false
         type: string
         default: "25"
@@ -43,16 +49,29 @@ jobs:
         with:
           ref: ${{ github.ref_name }}
 
+      - name: अभी बनाना है?
+        id: todo
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            ls pdfs/*.[pP][dD][fF] >/dev/null 2>&1 || run=false
+            ls queue/*.txt >/dev/null 2>&1 && run=false
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-python@v5
+        if: steps.todo.outputs.run == 'true'
         with:
           python-version: "3.11"
 
       - name: Install tools
+        if: steps.todo.outputs.run == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y tesseract-ocr tesseract-ocr-hin poppler-utils imagemagick
 
       - name: पिछला अधूरा काम वापस लाएँ
+        if: steps.todo.outputs.run == 'true'
         uses: actions/cache/restore@v4
         with:
           path: work/pdf
@@ -60,6 +79,7 @@ jobs:
           restore-keys: pdf-
 
       - name: PDF से प्रश्न निकालें
+        if: steps.todo.outputs.run == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -67,11 +87,11 @@ jobs:
         run: python scripts/pdf_to_queue.py
 
       - name: PDF को cache से बाहर रखें
-        if: always()
+        if: always() && steps.todo.outputs.run == 'true'
         run: rm -f work/pdf/*/book.pdf work/pdf/*/book.part
 
       - name: हो चुका काम सेव करें
-        if: always()
+        if: always() && steps.todo.outputs.run == 'true'
         uses: actions/cache/save@v4
         with:
           path: work/pdf
