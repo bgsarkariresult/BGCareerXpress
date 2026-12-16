@@ -12,6 +12,7 @@ Usage:
   QUIZ_TEXT="..." python scripts/make_video.py --work work/abc --voice kokoro [--title "..."] [--no-tts]
 """
 import argparse
+import base64
 import asyncio
 import html
 import math
@@ -307,6 +308,50 @@ def title_slide(cfg, big, small, chip=""):
     return (f'<div class="s center"><div style="font-size:46px;color:#ffb703;font-weight:700;margin-bottom:30px">{esc(cfg["channel"])}</div>'
             f'<div style="font-size:92px;font-weight:700;line-height:1.3;max-width:1700px">{esc(big)}</div>'
             f'<div style="font-size:50px;margin-top:30px;opacity:.9">{esc(small)}</div>{chip}</div>')
+
+
+def thumb_slide(cfg, title, total, has_exp):
+    """YouTube थंबनेल (1280x720): चमकीला परीक्षा-पोस्टर। assets/host.png (पारदर्शी) हो तो वह फ़ोटो भी लगती है।"""
+    m = re.match(r"(.*?)\s*[-–|]\s*भाग\s*(\d+)\s*$", title)
+    name, part = (m.group(1), m.group(2)) if m else (title, "1")
+    big = re.sub(r"(?i)\b(railway|hindi|in)\b", "", name).strip() or name
+    size = min(165 if len(big) <= 12 else 100, int(790 / (0.72 * max(map(len, big.split())))))
+    exam = cfg.get("thumb_exam", "RAILWAY EXAM")
+    host = ROOT / "assets" / "host.png"
+    if host.exists():
+        data = base64.b64encode(host.read_bytes()).decode()
+        side = f'<img src="data:image/png;base64,{data}" style="position:absolute;right:20px;bottom:90px;width:420px;height:530px;object-fit:contain;object-position:bottom">'
+    else:
+        rows = "".join(f'<div style="display:flex;gap:16px;margin-bottom:18px"><b style="width:44px">{n}.</b>'
+                       + "".join(f'<i style="width:44px;height:44px;border-radius:50%;border:3px solid #0a2a6b;font:700 24px/38px sans-serif;text-align:center;'
+                                 f'background:{"#0a2a6b" if i == n % 4 else "#fff"};color:{"#fff" if i == n % 4 else "#0a2a6b"}">{x}</i>' for i, x in enumerate("ABCD"))
+                       + "</div>" for n in range(1, 7))
+        side = (f'<div style="position:absolute;right:56px;top:170px;background:#fff;border:6px solid #0a2a6b;border-radius:18px;padding:28px 28px 10px;'
+                f'transform:rotate(4deg);box-shadow:0 14px 30px #0005;color:#0a2a6b;font-size:32px">{rows}</div>')
+    train = ('<svg width="250" height="100" viewBox="0 0 250 100" style="position:absolute;left:480px;top:600px">'
+             '<path d="M0 18H150Q215 24 244 72Q248 82 232 82H0Z" fill="#fff" stroke="#0a2a6b" stroke-width="5"/>'
+             '<path d="M0 62H236" stroke="#e10600" stroke-width="10"/><path d="M160 29Q190 34 208 52H160Z" fill="#0a2a6b"/>'
+             '<g fill="#0a2a6b"><rect x="12" y="32" width="34" height="20"/><rect x="58" y="32" width="34" height="20"/><rect x="104" y="32" width="34" height="20"/></g>'
+             '<path d="M0 94H250" stroke="#333" stroke-width="6"/></svg>')
+    strip = lambda text, top, bg, fs, w: (f'<div style="position:absolute;left:36px;top:{top}px;width:{w}px;height:{fs + 34}px;background:{bg};color:#fff;'
+                                          f'font-size:{fs}px;font-weight:900;display:flex;align-items:center;justify-content:center;transform:skewX(-8deg);'
+                                          f'border:4px solid #fff;box-shadow:0 8px 18px #0006;white-space:nowrap">{text}</div>')
+    return (f'<div style="width:1280px;height:720px;position:relative;overflow:hidden;color:#0a2a6b;'
+            f'background:radial-gradient(circle at 40% 40%,#fff 0,#eaf3ff 45%,#9cc4ff 100%)">'
+            f'<div style="position:absolute;left:30px;top:22px;display:flex;gap:18px;font-size:66px;font-weight:900;white-space:nowrap">'
+            f'<div style="background:#0a2a6b;color:#fff;border-radius:14px;padding:0 28px">{esc(exam)}</div>'
+            f'<div style="background:#e10600;color:#fff;border-radius:14px;padding:0 28px">{total} प्रश्न</div></div>'
+            f'<div style="position:absolute;right:30px;top:28px;background:#fff;border:5px solid #e10600;border-radius:50px;padding:6px 26px;font-size:34px;font-weight:900">{esc(cfg["channel"])}</div>'
+            f'{train}'
+            f'<div style="position:absolute;left:30px;width:800px;top:130px;height:250px;display:flex;align-items:center;justify-content:center;text-align:center;'
+            f'font-size:{size}px;font-weight:900;line-height:1.15;text-transform:uppercase;overflow:hidden;'
+            f'text-shadow:5px 5px 0 #ffd000,9px 9px 0 #0004">{esc(big)}</div>'
+            f'{side}'
+            + strip('<span style="color:#ffd000">IMPORTANT</span>&nbsp;QUESTIONS', 392, "#0a2a6b", 62, 770)
+            + strip("✔ व्याख्या सहित" if has_exp else "✔ सही उत्तर के साथ", 500, "#e10600", 46, 640)
+            + strip(f'▶ भाग - <span style="color:#ffd000">{int(part):02d}</span>', 598, "#111", 50, 430)
+            + f'<div style="position:absolute;right:0;bottom:0;background:#0a2a6b;color:#fff;font-size:40px;font-weight:900;padding:14px 40px;'
+              f'border-top:6px solid #ffd000;border-left:6px solid #ffd000">BY {esc(cfg["channel"].upper())}</div></div>')
 
 
 class Shooter:
@@ -614,8 +659,7 @@ def run():
     thumb = work / "thumb.png"
     try:
         sh2 = Shooter(cfg, tmp)
-        sh2.shot(f'<div style="zoom:.6667;width:1920px;height:1080px">{title_slide(cfg, title, "व्याख्या सहित" if has_exp else "सही उत्तर के साथ", f"{total} प्रश्न")}</div>',
-                 thumb, size=(1280, 720))
+        sh2.shot(thumb_slide(cfg, title, total, has_exp), thumb, size=(1280, 720))
         sh2.close()
     except Exception as e:  # noqa: BLE001
         print("थंबनेल नहीं बना:", e)
