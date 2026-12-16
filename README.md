@@ -86,3 +86,8 @@ browser से 25 MB तक की फ़ाइल ही upload होती �
 python scripts/parse_quiz.py quiz.txt                       # सिर्फ़ जाँच: कौन-से प्रश्न पढ़े गए
 python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokoro
 ```
+
+## थंबनेल
+4 डिज़ाइन हर भाग पर बारी-बारी से लगते हैं (`scripts/thumbnail.py`)।
+- ट्रेन फ़ोटो: `assets/trains/`
+- `config.json`: `thumb_exam`, `thumb_year`, `thumb_line`, `thumb_design` (0 = बारी-बारी, 1-4 = हमेशा वही)

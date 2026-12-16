@@ -255,7 +255,7 @@ jobs:
           name: quiz-video-${{ github.run_number }}
           path: |
             work/${{ needs.plan.outputs.key }}/video.mp4
-            work/${{ needs.plan.outputs.key }}/thumb.png
+            work/${{ needs.plan.outputs.key }}/thumb.jpg
           if-no-files-found: ignore
           retention-days: 7
 
