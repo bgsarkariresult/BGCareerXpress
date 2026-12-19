@@ -101,7 +101,7 @@ def ocr_page(pdf, page, work):
     return out.read_text(encoding="utf-8")
 
 
-def _ask_gemini(pdf, pages, work, key, model):
+def _ask_gemini(pdf, pages, work, key, model, waits=(30, 60, 120, 0)):
     cache = work / f"ai_{'_'.join(map(str, pages))}.json"
     if cache.exists():
         return load_json(cache)
@@ -116,7 +116,7 @@ def _ask_gemini(pdf, pages, work, key, model):
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         data=body, headers={"Content-Type": "application/json", "x-goog-api-key": key})
     error = ""
-    for wait in (30, 60, 120, 0):
+    for wait in waits:
         try:
             with urllib.request.urlopen(req, timeout=240) as r:
                 res = json.load(r)
@@ -158,7 +158,7 @@ JSON array लौटाओ: [{"id": int, "explanation": str}]
 """
 
 
-def _add_explanations(questions, key):
+def _add_explanations(questions, key, waits=(30, 60, 120, 0)):
     """जिन प्रश्नों में व्याख्या नहीं है, उनकी Gemini से लिखवाएँ।"""
     todo = [q for q in questions if not q.get("exp")]
     if not todo or not key:
@@ -172,7 +172,7 @@ def _add_explanations(questions, key):
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         data=body, headers={"Content-Type": "application/json", "x-goog-api-key": key})
     error = ""
-    for wait in (30, 60, 120, 0):
+    for wait in waits:
         try:
             with urllib.request.urlopen(req, timeout=240) as r:
                 res = json.load(r)
@@ -193,55 +193,123 @@ def _add_explanations(questions, key):
     raise AiStop(error)
 
 
+def gemini_keys():
+    """Gemini की सारी keys (GEMINI_API_KEY, _1, _2, _3) — एक रुके तो अगली।"""
+    keys = []
+    for name in ("GEMINI_API_KEY", "GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3"):
+        v = os.environ.get(name, "").strip()
+        if v and v not in keys:
+            keys.append(v)
+    return keys
+
+
+def groq_key():
+    return os.environ.get("GROQ_API_KEY", "").strip()
+
+
 def or_key():
     return os.environ.get("OPENROUTER_API_KEY", "").strip()
 
 
-def openrouter_json(parts, model):
-    """OpenRouter (बैकअप AI): parts = [{"text":..}|{"image":base64jpeg}] -> JSON (list)। विफल हो तो AiStop।"""
+def any_ai():
+    return bool(gemini_keys() or groq_key() or or_key())
+
+
+def chat_json(label, url, key, models, parts):
+    """OpenAI जैसा API (Groq / OpenRouter): models बारी-बारी आज़माता है। parts = [{"text"}|{"image": b64 jpeg}]।
+    404/400/402/403 (मॉडल बंद/बदला) -> तुरंत अगला मॉडल; 429/5xx -> थोड़ा रुककर फिर अगला। सब विफल हों तो AiStop।"""
     content = []
     for part in parts:
         if "text" in part:
             content.append({"type": "text", "text": part["text"]})
         else:
             content.append({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + part["image"]}})
-    body = json.dumps({"model": model, "temperature": 0,
-                       "messages": [{"role": "user", "content": content}]}).encode()
-    req = urllib.request.Request(
-        "https://openrouter.ai/api/v1/chat/completions", data=body,
-        headers={"Content-Type": "application/json", "Authorization": "Bearer " + or_key()})
-    error = ""
-    for wait in (30, 60, 0):
-        try:
-            with urllib.request.urlopen(req, timeout=240) as r:
-                res = json.load(r)
-            text = res["choices"][0]["message"]["content"].strip()
-            text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
-            items = json.loads(text)
-            if not isinstance(items, list):
-                raise ValueError("list नहीं मिली")
-            return items
-        except urllib.error.HTTPError as e:
-            error = f"OpenRouter HTTP {e.code}: {e.read().decode(errors='replace')[:300]}"
-            if e.code not in (429, 500, 502, 503, 504):
+    error = f"{label}: कोई मॉडल नहीं मिला"
+    for model in models:
+        body = json.dumps({"model": model, "temperature": 0,
+                           "messages": [{"role": "user", "content": content}]}).encode()
+        req = urllib.request.Request(url, data=body,
+                                     headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
+        for wait in (20, 0):
+            try:
+                with urllib.request.urlopen(req, timeout=240) as r:
+                    res = json.load(r)
+                text = res["choices"][0]["message"]["content"].strip()
+                text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+                items = json.loads(text)
+                if not isinstance(items, list):
+                    raise ValueError("list नहीं मिली")
+                print(f"{label}: {model} OK", flush=True)
+                return items
+            except urllib.error.HTTPError as e:
+                error = f"{label} {model} HTTP {e.code}: {e.read().decode(errors='replace')[:200]}"
+                if e.code not in (429, 500, 502, 503, 504):
+                    break
+            except (urllib.error.URLError, TimeoutError, ValueError, KeyError, IndexError, TypeError) as e:
+                error = f"{label} {model} {type(e).__name__}: {e}"
                 break
-        except (urllib.error.URLError, TimeoutError, ValueError, KeyError, IndexError, TypeError) as e:
-            error = f"OpenRouter {type(e).__name__}: {e}"
-        time.sleep(wait)
+            if wait:
+                time.sleep(wait)
+        print("⚠️", error[:240], flush=True)
     raise AiStop(error)
 
 
-def ask_gemini(pdf, pages, work, key, model):
-    """पहले Gemini; वह रुके (या key न हो) तो OpenRouter।"""
-    gem_error = "GEMINI_API_KEY नहीं है"
-    if key:
+def openrouter_models(vision):
+    """OpenRouter के अभी-मुफ़्त मॉडल (सूची से अपने आप); config वाले नाम पहले, आख़िर में openrouter/free।"""
+    cfg = load_config()
+    names = [cfg.get("openrouter_vision_model" if vision else "openrouter_model", "")]
+    try:
+        with urllib.request.urlopen("https://openrouter.ai/api/v1/models", timeout=30) as r:
+            data = json.load(r).get("data", [])
+        free = []
+        for m in data:
+            pr = m.get("pricing") or {}
+            if str(pr.get("prompt")) != "0" or str(pr.get("completion")) != "0":
+                continue
+            mods = (m.get("architecture") or {}).get("input_modalities") or []
+            if vision and "image" not in mods:
+                continue
+            if not vision and any(x in m["id"] for x in ("vision", "-vl", "guard", "embed")):
+                continue
+            free.append((int(m.get("context_length") or 0), m["id"]))
+        names += [i for _, i in sorted(free, reverse=True)[:6]]
+    except Exception as e:  # noqa: BLE001
+        print("OpenRouter मॉडल सूची नहीं मिली:", e, flush=True)
+    names.append("openrouter/free")
+    return [n for n in dict.fromkeys(names) if n]
+
+
+def backup_json(parts, vision):
+    """Gemini के बाद: Groq, फिर OpenRouter। दोनों विफल हों तो AiStop।"""
+    cfg, errors = load_config(), []
+    if groq_key() and sum(1 for p in parts if "image" in p) <= 5:
+        models = [cfg.get("groq_vision_model", "meta-llama/llama-4-scout-17b-16e-instruct") if vision
+                  else cfg.get("groq_model", "llama-3.3-70b-versatile")]
         try:
-            return _ask_gemini(pdf, pages, work, key, model)
+            return chat_json("Groq", "https://api.groq.com/openai/v1/chat/completions", groq_key(), models, parts)
         except AiStop as e:
-            gem_error = str(e)
-    if not or_key():
-        raise AiStop(gem_error)
-    print(f"Gemini रुका ({gem_error[:120]}) -> OpenRouter", flush=True)
+            errors.append(str(e))
+    if or_key():
+        try:
+            return chat_json("OpenRouter", "https://openrouter.ai/api/v1/chat/completions", or_key(),
+                             openrouter_models(vision), parts)
+        except AiStop as e:
+            errors.append(str(e))
+    raise AiStop(" || ".join(errors) or "कोई backup AI key नहीं है")
+
+
+def ask_gemini(pdf, pages, work, key, model):
+    """पेज पढ़ना: Gemini की हर key बारी-बारी, फिर Groq, फिर OpenRouter।"""
+    keys, errors = gemini_keys(), []
+    for i, k in enumerate(keys, 1):
+        try:
+            return _ask_gemini(pdf, pages, work, k, model, waits=(5, 0) if i < len(keys) else (30, 60, 120, 0))
+        except AiStop as e:
+            errors.append(f"Gemini key #{i}: {str(e)[:150]}")
+            print("⚠️", errors[-1], flush=True)
+    if not (groq_key() or or_key()):
+        raise AiStop(" || ".join(errors) or "कोई AI key नहीं है")
+    print("Gemini रुका -> Groq/OpenRouter", flush=True)
     cache = work / f"ai_{'_'.join(map(str, pages))}.json"
     if cache.exists():
         return load_json(cache)
@@ -249,35 +317,35 @@ def ask_gemini(pdf, pages, work, key, model):
     for p in pages:
         sh(["pdftoppm", "-f", str(p), "-l", str(p), "-r", "150", "-jpeg", "-singlefile", str(pdf), str(work / "ai")])
         parts.append({"image": base64.b64encode((work / "ai.jpg").read_bytes()).decode()})
-    items = openrouter_json(parts, load_config().get("openrouter_vision_model", "google/gemma-3-27b-it:free"))
+    items = backup_json(parts, vision=True)
     save_json(cache, items)
     return items
 
 
-def add_explanations(questions, key):
-    """व्याख्या: पहले Gemini; वह रुके (या key न हो) तो OpenRouter।"""
+def add_explanations(questions, key=None):
+    """व्याख्या: Gemini की हर key बारी-बारी, फिर Groq, फिर OpenRouter।"""
     todo = [q for q in questions if not q.get("exp")]
-    if not todo or not (key or or_key()):
+    if not todo or not any_ai():
         return
-    gem_error = "GEMINI_API_KEY नहीं है"
-    if key:
+    keys, errors = gemini_keys(), []
+    for i, k in enumerate(keys, 1):
         try:
-            return _add_explanations(questions, key)
+            return _add_explanations(questions, k, waits=(5, 0) if i < len(keys) else (30, 60, 120, 0))
         except AiStop as e:
-            gem_error = str(e)
-    if not or_key():
-        raise AiStop(gem_error)
-    print(f"Gemini रुका ({gem_error[:120]}) -> OpenRouter", flush=True)
+            errors.append(f"Gemini key #{i}: {str(e)[:150]}")
+            print("⚠️", errors[-1], flush=True)
+    if not (groq_key() or or_key()):
+        raise AiStop(" || ".join(errors) or "कोई AI key नहीं है")
+    print("Gemini रुका -> Groq/OpenRouter", flush=True)
     rows = [{"id": i, "question": q["q"], "options": q["opts"], "correct": q["opts"][q["ans"]]}
             for i, q in enumerate(todo)]
-    got_list = openrouter_json([{"text": EXP_PROMPT + json.dumps(rows, ensure_ascii=False)}],
-                               load_config().get("openrouter_model", "meta-llama/llama-3.3-70b-instruct:free"))
+    got_list = backup_json([{"text": EXP_PROMPT + json.dumps(rows, ensure_ascii=False)}], vision=False)
     try:
         got = {int(x["id"]): one_line(str(x["explanation"])) for x in got_list}
     except (KeyError, TypeError, ValueError):
-        raise AiStop("OpenRouter: गलत आकार का जवाब")
+        raise AiStop("backup AI: गलत आकार का जवाब")
     if not all(got.get(i) for i in range(len(todo))):
-        raise AiStop("OpenRouter: कुछ व्याख्या नहीं मिलीं")
+        raise AiStop("backup AI: कुछ व्याख्या नहीं मिलीं")
     for i, q in enumerate(todo):
         q["exp"] = got[i]
 
@@ -393,7 +461,7 @@ def extract(pdf, pages, keep, work, gem_key):
     found = [read_block(*b) for b in split_blocks([(p, texts[p]) for p in pages])]
     want = {p: v for p, v in plan_ai(pages, texts, found).items() if p in keep}
     replies = {}
-    if gem_key or or_key():
+    if any_ai():
         model = load_config().get("gemini_model", "gemini-flash-latest")
         for page, (send, _) in want.items():
             replies[page] = ask_gemini(pdf, send, work, gem_key, model)
@@ -430,8 +498,8 @@ def next_batch(a):
         print("pdfs/ में कोई PDF नहीं।")
         return
     gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not gem_key and not or_key():
-        raise SystemExit("GEMINI_API_KEY (या OPENROUTER_API_KEY) secret डालें, तभी किताब आगे पढ़ी जाएगी (वरना शक वाले प्रश्न छूट जाएँगे)।")
+    if not any_ai():
+        raise SystemExit("GEMINI_API_KEY (या GROQ_API_KEY / OPENROUTER_API_KEY) secret डालें, तभी किताब आगे पढ़ी जाएगी (वरना शक वाले प्रश्न छूट जाएँगे)।")
     book = books[0]
     state_file = ROOT / "pdfs" / "progress.json"
     states = load_json(state_file) if state_file.exists() else {}
@@ -551,7 +619,7 @@ def process(a):
     lines = [f"📘 PDF के {len(pages)} pages से {len(good)} प्रश्न कतार में ({len(good) - by_ai} OCR से, {by_ai} AI से)।",
              f"AI को भेजे pages: {len(replies)}", f"रुके प्रश्न (review/): {len(held)}",
              "फ़ाइलें: " + (", ".join(names) or "कोई नहीं")]
-    if want and not gem_key and not or_key():
+    if want and not any_ai():
         lines.append(f"⚠️ GEMINI_API_KEY नहीं है — {len(want)} pages AI के बिना रह गए।")
     summary(lines)
 
