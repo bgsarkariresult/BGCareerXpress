@@ -37,15 +37,20 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
 
+      - name: स्टॉक भरा है? (7 दिन = 21 वीडियो; रोज़ ज़्यादा से ज़्यादा 5)
+        id: stock
+        run: python scripts/quiz_stock.py check
+
       - name: कतार से अगली फ़ाइल
         id: pick
+        if: steps.stock.outputs.full != 'true'
         env:
           REMIND: ${{ (github.event_name == 'workflow_dispatch' || github.event.schedule == '17 0 * * *') && '1' || '0' }}
         run: python scripts/auto_queue.py pick
 
       - name: हर मशीन को 5 प्रश्न
         id: split
-        if: steps.pick.outputs.file != ''
+        if: steps.pick.outputs.file != '' && steps.stock.outputs.full != 'true'
         env:
           FILE: ${{ steps.pick.outputs.file }}
         run: |
@@ -65,7 +70,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for d in queue done failed; do [ -d "$d" ] && git add -A "$d"; done
+          for d in queue done failed yt_slots; do [ -d "$d" ] && git add -A "$d"; done; git add quiz_history.json 2>/dev/null || true
           git diff --cached --quiet && exit 0
           git commit -m "auto: कतार अपडेट"
           for i in 1 2 3 4 5; do
@@ -75,7 +80,7 @@ jobs:
           exit 1
 
       - name: कतार खाली है तो PDF से प्रश्न मँगाएँ
-        if: steps.pick.outputs.file == ''
+        if: steps.pick.outputs.file == '' && steps.stock.outputs.full != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -233,6 +238,7 @@ jobs:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_SCHEDULE_TIMES: "08:00,14:00,18:00"   # IST; khali karo to schedule band (purana unlisted tarika)
         run: |
           PRIVACY=$(python -c "import json;print(json.load(open('config.json',encoding='utf-8')).get('auto_privacy','unlisted'))")
           python scripts/upload.py "$WORK" --privacy "$PRIVACY"
@@ -242,6 +248,13 @@ jobs:
         env:
           FILE: ${{ needs.plan.outputs.file }}
         run: python scripts/auto_queue.py done "$FILE"
+
+      - name: इतिहास लिखो, स्टॉक कम हो तो अगली वीडियो माँगो
+        id: rec
+        if: success()
+        env:
+          WORK: work/${{ needs.plan.outputs.key }}
+        run: python scripts/quiz_stock.py record "$WORK"
 
       - name: वीडियो न बनने की गिनती
         if: failure() && steps.make.outcome == 'failure'
@@ -261,7 +274,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for d in queue done failed; do [ -d "$d" ] && git add -A "$d"; done
+          for d in queue done failed yt_slots; do [ -d "$d" ] && git add -A "$d"; done; git add quiz_history.json 2>/dev/null || true
           git diff --cached --quiet && exit 0
           git commit -m "auto: कतार अपडेट"
           for i in 1 2 3 4 5; do
@@ -277,3 +290,9 @@ jobs:
           ls queue/*.txt >/dev/null 2>&1 && exit 0
           ls pdfs/*.[pP][dD][fF] >/dev/null 2>&1 || exit 0
           gh workflow run pdf-questions.yml --ref "$GITHUB_REF_NAME"
+
+      - name: स्टॉक कम है तो अगली वीडियो शुरू करो
+        if: success() && steps.rec.outputs.more == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run auto-quiz.yml --ref "$GITHUB_REF_NAME"

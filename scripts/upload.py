@@ -19,6 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from common import load_config, load_json, save_json  # noqa: E402
 import notify  # noqa: E402
+import yt_schedule  # noqa: E402
 from notify import send  # noqa: E402
 
 def _json(name):
@@ -123,11 +124,19 @@ def run():
     body = {"snippet": {"title": m["title"], "description": m["description"], "tags": m.get("tags", [])[:25],
                         "categoryId": "27", "defaultLanguage": "hi", "defaultAudioLanguage": "hi"},
             "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": False}}
+    # YT_SCHEDULE_TIMES set ho to video private upload hoti hai aur agle khali time par apne aap public
+    slot = yt_schedule.next_slot("quiz")
+    shown = privacy
+    if slot:
+        body["status"]["privacyStatus"] = "private"
+        body["status"]["publishAt"] = yt_schedule.rfc3339(slot)
+        shown = f"{yt_schedule.label(slot)} par public"
+        print("⏰ Schedule:", yt_schedule.label(slot), flush=True)
     req = yt.videos().insert(part="snippet,status", body=body,
                              media_body=MediaFileUpload(m["file"], chunksize=8 * 1024 * 1024, resumable=True, mimetype="video/mp4"))
     resp, tries = None, 0
-    print(f"⬆️  अपलोड ({privacy}): {m['title']}", flush=True)
-    mid, last = send(f"⬆️ YouTube पर अपलोड शुरू ({privacy})\n{notify.bar(0, 100)}%"), 0
+    print(f"⬆️  अपलोड ({shown}): {m['title']}", flush=True)
+    mid, last = send(f"⬆️ YouTube पर अपलोड शुरू ({shown})\n{notify.bar(0, 100)}%"), 0
     while resp is None:
         try:
             status, resp = req.next_chunk()
@@ -136,7 +145,7 @@ def run():
                 print(f"  {pct}%", flush=True)
                 if pct - last >= 20:
                     last = pct
-                    notify.edit(mid, f"⬆️ YouTube पर अपलोड हो रहा है ({privacy})\n{notify.bar(pct, 100)}%")
+                    notify.edit(mid, f"⬆️ YouTube पर अपलोड हो रहा है ({shown})\n{notify.bar(pct, 100)}%")
         except HttpError as e:
             if e.resp.status in (500, 502, 503, 504) and tries < 8:
                 tries += 1
@@ -145,7 +154,9 @@ def run():
                 raise
     vid = resp["id"]
     url = f"https://youtu.be/{vid}"
-    save_json(done_f, {"video_id": vid, "url": url, "privacy": privacy})
+    save_json(done_f, {"video_id": vid, "url": url, "privacy": "scheduled" if slot else privacy})
+    if slot:
+        yt_schedule.mark_used("quiz", slot)
     print("✅ अपलोड हो गया:", url, flush=True)
     notify.edit(mid, f"⬆️ अपलोड पूरा\n{notify.bar(100, 100)}%")
     if m.get("thumbnail") and Path(m["thumbnail"]).exists():
@@ -154,7 +165,7 @@ def run():
         except Exception as e:  # noqa: BLE001  (थंबनेल के लिए चैनल verified होना चाहिए)
             print("थंबनेल नहीं लगा:", e)
     add_to_playlists(yt, cfg, m, vid, privacy)
-    send(f"✅ {cfg['channel']}: वीडियो अपलोड हो गया ({privacy})\n{m['title']}\n{url}")
+    send(f"✅ {cfg['channel']}: वीडियो अपलोड हो गया ({shown})\n{m['title']}\n{url}")
 
 
 if __name__ == "__main__":
