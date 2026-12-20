@@ -285,12 +285,35 @@ def openrouter_models(vision):
     return [n for n in dict.fromkeys(names) if n]
 
 
+def groq_models(vision, cfg):
+    """Groq के अभी-चालू मॉडल (सूची से अपने आप): config वाला पहले, फिर vision (scout/maverick/vl) या text मॉडल।"""
+    first = cfg.get("groq_vision_model" if vision else "groq_model", "")
+    found = []
+    try:
+        req = urllib.request.Request("https://api.groq.com/openai/v1/models",
+                                     headers={"Authorization": "Bearer " + groq_key(),
+                                              "User-Agent": "Mozilla/5.0 (compatible; BGQuizBot/1.0)"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            ids = [m["id"] for m in json.load(r).get("data", []) if m.get("active", True)]
+        bad = ("whisper", "guard", "tts", "playai", "orpheus", "embed", "distil")
+        ids = [i for i in ids if not any(b in i for b in bad)]
+        if vision:
+            found = [i for i in ids if re.search(r"scout|maverick|vision|-vl|vl-", i)]
+        else:
+            found = [i for i in ids if re.search(r"70b|120b|versatile|gpt-oss|kimi|qwen", i)]
+    except Exception as e:  # noqa: BLE001
+        print("Groq मॉडल सूची नहीं मिली:", e, flush=True)
+    names = [first] + found[:5]
+    if not vision:
+        names.append("llama-3.3-70b-versatile")
+    return [n for n in dict.fromkeys(names) if n]
+
+
 def backup_json(parts, vision):
     """Gemini के बाद: Groq, फिर OpenRouter। दोनों विफल हों तो AiStop।"""
     cfg, errors = load_config(), []
     if groq_key() and sum(1 for p in parts if "image" in p) <= 5:
-        models = [cfg.get("groq_vision_model", "meta-llama/llama-4-scout-17b-16e-instruct") if vision
-                  else cfg.get("groq_model", "llama-3.3-70b-versatile")]
+        models = groq_models(vision, cfg)
         try:
             return chat_json("Groq", "https://api.groq.com/openai/v1/chat/completions", groq_key(), models, parts)
         except AiStop as e:
