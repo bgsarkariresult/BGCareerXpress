@@ -26,7 +26,7 @@ jobs:
 
       - name: वीडियो के सवाल Telegram पर भेजो
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_QUIZ_BOT_TOKEN: ${{ secrets.TG_QUIZ_BOT_TOKEN }}
           TG_QUIZ_CHAT_ID: ${{ secrets.TG_QUIZ_CHAT_ID }}
         run: python scripts/tg_quiz.py
 

@@ -4,7 +4,7 @@
   upload.py हर अपलोड के बाद add() से tg_queue.json में वीडियो + सवाल लिख देता है।
   Worker तय समय पर tg-quiz.yml चलाता है -> यह script: जो वीडियो अब पब्लिक हो चुकी है, उसका लिंक + सवाल भेजता है।
 
-env: TELEGRAM_BOT_TOKEN, TG_QUIZ_CHAT_ID  (group का id, जैसे -1001234567890; bot group का admin हो)
+env: TG_QUIZ_BOT_TOKEN, TG_QUIZ_CHAT_ID  (group का id, जैसे -1001234567890; bot group का admin हो)
 """
 import json
 import os
@@ -58,7 +58,7 @@ def poll_params(q, n):
 
 
 def api(method, params):
-    token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TG_QUIZ_CHAT_ID")
+    token, chat = os.environ.get("TG_QUIZ_BOT_TOKEN"), os.environ.get("TG_QUIZ_CHAT_ID")
     data = urllib.parse.urlencode({"chat_id": chat, **params}).encode()
     try:
         with urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{token}/{method}", data=data),
@@ -107,8 +107,8 @@ def send_video(item):
 
 
 def main():
-    if not os.environ.get("TELEGRAM_BOT_TOKEN") or not os.environ.get("TG_QUIZ_CHAT_ID"):
-        print("TELEGRAM_BOT_TOKEN / TG_QUIZ_CHAT_ID secret नहीं है — कुछ नहीं भेजा।")
+    if not os.environ.get("TG_QUIZ_BOT_TOKEN") or not os.environ.get("TG_QUIZ_CHAT_ID"):
+        print("TG_QUIZ_BOT_TOKEN / TG_QUIZ_CHAT_ID secret नहीं है — कुछ नहीं भेजा।")
         return 0
     items = load()
     now = datetime.now(timezone.utc)
