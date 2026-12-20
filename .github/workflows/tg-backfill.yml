@@ -1,0 +1,54 @@
+name: Telegram Quiz - पुराने वीडियो
+
+# एक बार चलाने के लिए: पहले send=false (सिर्फ़ जाँच), सूची ठीक लगे तब send=true।
+on:
+  workflow_dispatch:
+    inputs:
+      send:
+        description: "true = Telegram में भेजो, false = सिर्फ़ जाँचो"
+        default: "false"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tg-quiz
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install google-api-python-client google-auth google-auth-oauthlib
+
+      - name: पुराने वीडियो के सवाल
+        env:
+          YT_CLIENT: ${{ secrets.YT_CLIENT }}
+          YT_TOKEN: ${{ secrets.YT_TOKEN }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          TG_QUIZ_BOT_TOKEN: ${{ secrets.TG_QUIZ_BOT_TOKEN }}
+          TG_QUIZ_CHAT_ID: ${{ secrets.TG_QUIZ_CHAT_ID }}
+        run: |
+          if [ "${{ github.event.inputs.send }}" = "true" ]; then python scripts/tg_backfill.py --send
+          else python scripts/tg_backfill.py; fi
+
+      - name: भेजी हुई सूची सेव करो
+        if: always()
+        run: |
+          git config user.name "quiz-bot"
+          git config user.email "quiz-bot@users.noreply.github.com"
+          git add tg_backfill.json 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: telegram backfill state [skip ci]"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
