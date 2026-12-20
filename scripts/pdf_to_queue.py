@@ -231,7 +231,8 @@ def chat_json(label, url, key, models, parts):
         body = json.dumps({"model": model, "temperature": 0,
                            "messages": [{"role": "user", "content": content}]}).encode()
         req = urllib.request.Request(url, data=body,
-                                     headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
+                                     headers={"Content-Type": "application/json", "Authorization": "Bearer " + key,
+                                              "User-Agent": "Mozilla/5.0 (compatible; BGQuizBot/1.0)"})
         for wait in (20, 0):
             try:
                 with urllib.request.urlopen(req, timeout=240) as r:
@@ -268,6 +269,9 @@ def openrouter_models(vision):
             pr = m.get("pricing") or {}
             if str(pr.get("prompt")) != "0" or str(pr.get("completion")) != "0":
                 continue
+            outs = (m.get("architecture") or {}).get("output_modalities") or ["text"]
+            if set(outs) != {"text"} or any(x in m["id"] for x in ("lyria", "audio", "tts", "image")):
+                continue   # सिर्फ़ text लौटाने वाले मॉडल (संगीत/ऑडियो/चित्र वाले नहीं)
             mods = (m.get("architecture") or {}).get("input_modalities") or []
             if vision and "image" not in mods:
                 continue
@@ -607,7 +611,7 @@ def run_book(a, book, states, state_file):
         page = st["next"]
         pages = [page, page + 1] if page < total else [page]   # अगला page: अधूरा प्रश्न पूरा करने के लिए
         try:
-            good, held, _, _ = extract(src, pages, [page], work, gem_key)
+            good, held, _, replies = extract(src, pages, [page], work, gem_key)
         except AiStop as e:
             save_json(state_file, states)
             raise BookStop(e, f"page {page} पर रुका। अगली run यहीं से चलेगी।")
@@ -616,7 +620,9 @@ def run_book(a, book, states, state_file):
             write_review(slug, held)
             held_n += len(held)
         st["next"] = page + 1
-        print(f"page {page}/{total}: {len(good)} प्रश्न (कुल {len(st['carry'])})", flush=True)
+        ai_n = len(replies.get(page, []))
+        extra = (f", रुके {len(held)}" if held else "") + (f", AI ने {ai_n} पढ़े" if ai_n else "")
+        print(f"page {page}/{total}: {len(good)} प्रश्न{extra} (कुल {len(st['carry'])})", flush=True)
 
     done = st["next"] > total
     batch = []
