@@ -10,7 +10,7 @@ on:
     - cron: "17 12 * * *"
   push:
     branches: ["main"]
-    paths: ["pdfs/**.pdf", "pdfs/**.PDF"]
+    paths: ["pdfs/**.pdf", "pdfs/**.PDF", "pdfs/**.url"]
   workflow_dispatch:
     inputs:
       pdf_link:
@@ -54,7 +54,7 @@ jobs:
         run: |
           run=true
           if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-            ls pdfs/*.[pP][dD][fF] >/dev/null 2>&1 || run=false
+            [ -n "$(find pdfs -maxdepth 1 \( -iname '*.pdf' -o -iname '*.url' \) | head -1)" ] || run=false
             ls queue/*.txt >/dev/null 2>&1 && run=false
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"

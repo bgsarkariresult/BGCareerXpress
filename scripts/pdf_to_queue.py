@@ -504,6 +504,28 @@ class BookStop(Exception):
         self.error, self.note = error, note
 
 
+def pdf_files():
+    """pdfs/ की किताबें: .pdf (सीधी फ़ाइल) या .url (बड़ी PDF का Release/Drive link, फ़ाइल में सिर्फ़ link)।"""
+    return sorted(p for p in (ROOT / "pdfs").glob("*") if p.suffix.lower() in (".pdf", ".url"))
+
+
+def local_pdf(book):
+    """.url फ़ाइल हो तो PDF उतारकर उसका रास्ता; .pdf हो तो वही।"""
+    if book.suffix.lower() != ".url":
+        return book
+    lines = [x.strip() for x in book.read_text(encoding="utf-8-sig").splitlines() if x.strip()]
+    if not lines or not lines[0].startswith("http"):
+        raise BookStop(f"{book.name} में link नहीं है", "फ़ाइल में सिर्फ़ PDF का link (https://...) लिखें।")
+    dest = ROOT / "work" / "pdf-dl" / (hashlib.sha1(lines[0].encode()).hexdigest()[:12] + ".pdf")
+    if not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            download(lines[0], dest)
+        except SystemExit as e:                       # एक किताब का link खराब हो तो दूसरी चले
+            raise BookStop(f"{book.name}: {e}", "link जाँचें (Release publish हो, file सबको दिखे)।")
+    return dest
+
+
 def pdf_total(book):
     try:
         return int(re.search(r"Pages:\s*(\d+)", sh(["pdfinfo", str(book)])).group(1))
@@ -513,7 +535,7 @@ def pdf_total(book):
 
 def next_batch(a):
     """pdfs/ की पहली 2 किताबों से बारी-बारी एक-एक फ़ाइल; एक अटके तो दूसरी से। बाकी किताबें बैकअप।"""
-    books = sorted(p for p in (ROOT / "pdfs").glob("*") if p.suffix.lower() == ".pdf")
+    books = pdf_files()
     if not books:
         print("pdfs/ में कोई PDF नहीं।")
         return
@@ -540,10 +562,11 @@ def next_batch(a):
         break
     else:
         stopped(" || ".join(errors), "चालू किताबों पर AI रुका। प्रश्न सेव हैं, अगली run यहीं से चलेगी।")
-    left = sorted(p for p in (ROOT / "pdfs").glob("*") if p.suffix.lower() == ".pdf")
+    left = pdf_files()
     def stat(book):
         st = states.get(book.name) or {}
-        return f"{book.name} (page {max(st.get('next', 1) - 1, 0)}/{pdf_total(book)})"
+        total = st.get("total") or (pdf_total(book) if book.suffix.lower() == ".pdf" else "?")
+        return f"{book.name} (page {max(st.get('next', 1) - 1, 0)}/{total})"
     lines.append("📚 चालू: " + (", ".join(stat(b) for b in left[:ACTIVE_BOOKS]) or "कोई नहीं"))
     if left[ACTIVE_BOOKS:]:
         lines.append("🗂️ बैकअप में: " + ", ".join(b.name for b in left[ACTIVE_BOOKS:]))
@@ -553,14 +576,16 @@ def next_batch(a):
 def run_book(a, book, states, state_file):
     """एक किताब से अगली एक फ़ाइल। लौटाता है: सूचना की पंक्तियाँ। AI रुके तो BookStop।"""
     gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    digest = file_hash(book)
+    src = local_pdf(book)                                   # .url हो तो पहले PDF उतरती है
+    digest = file_hash(src)
     st = states.get(book.name)
     if not st or st.get("hash") != digest:
         st = {"hash": digest, "next": 1, "part": 1, "carry": []}
     states[book.name] = st
     work = ROOT / "work" / "pdf" / digest[:12]
     work.mkdir(parents=True, exist_ok=True)
-    total = pdf_total(book)
+    total = pdf_total(src)
+    st["total"] = total
     title = a.title or book_title(book.stem)
     slug = (re.sub(r"[^\wऀ-ॿ]+", "-", book.stem).strip("-") or "pdf") + "-" + digest[:4]
     want_n, start, held_n = max(1, a.per_video), st["next"], 0
@@ -569,7 +594,7 @@ def run_book(a, book, states, state_file):
         page = st["next"]
         pages = [page, page + 1] if page < total else [page]   # अगला page: अधूरा प्रश्न पूरा करने के लिए
         try:
-            good, held, _, _ = extract(book, pages, [page], work, gem_key)
+            good, held, _, _ = extract(src, pages, [page], work, gem_key)
         except AiStop as e:
             save_json(state_file, states)
             raise BookStop(e, f"page {page} पर रुका। अगली run यहीं से चलेगी।")
