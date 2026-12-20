@@ -30,12 +30,19 @@ jobs:
           TG_QUIZ_CHAT_ID: ${{ secrets.TG_QUIZ_CHAT_ID }}
         run: python scripts/tg_quiz.py
 
+      - name: पुराने पब्लिक वीडियो में से 1 (दिन में 3 बार = 3 वीडियो रोज़)
+        if: always()
+        env:
+          TG_QUIZ_BOT_TOKEN: ${{ secrets.TG_QUIZ_BOT_TOKEN }}
+          TG_QUIZ_CHAT_ID: ${{ secrets.TG_QUIZ_CHAT_ID }}
+        run: python scripts/tg_backfill.py --send --limit 1
+
       - name: भेजी हुई सूची सेव करो
         if: always()
         run: |
           git config user.name "quiz-bot"
           git config user.email "quiz-bot@users.noreply.github.com"
-          git add tg_queue.json 2>/dev/null || true
+          git add tg_queue.json tg_backfill.json 2>/dev/null || true
           git diff --cached --quiet && exit 0
           git commit -m "chore: telegram quiz state [skip ci]"
           for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done

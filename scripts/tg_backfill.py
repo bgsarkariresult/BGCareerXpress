@@ -3,7 +3,7 @@
 
   tg_backfill_videos.json = (done/ की फ़ाइल -> वीडियो का लिंक), जो पुरानी upload runs के लॉग से निकाला गया है।
   python scripts/tg_backfill.py          -> सिर्फ़ जाँच (क्या-क्या भेजा जाएगा), कुछ भेजता नहीं
-  python scripts/tg_backfill.py --send   -> भेजता है (हर भेजा हुआ tg_backfill.json में लिखा जाता है, दोबारा नहीं जाएगा)
+  python scripts/tg_backfill.py --send [--limit N]  -> भेजता है (N वीडियो तक) (हर भेजा हुआ tg_backfill.json में लिखा जाता है, दोबारा नहीं जाएगा)
 
 env: TG_QUIZ_BOT_TOKEN, TG_QUIZ_CHAT_ID
 """
@@ -23,6 +23,7 @@ STATE = ROOT / "tg_backfill.json"
 
 def main():
     send = "--send" in sys.argv
+    limit = int(sys.argv[sys.argv.index("--limit") + 1]) if "--limit" in sys.argv else 0   # एक बार में इतने वीडियो
     state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {"sent": []}
     skip = {i["url"] for i in tg_quiz.load()} | set(state["sent"])
     videos = json.loads((ROOT / "tg_backfill_videos.json").read_text(encoding="utf-8"))
@@ -48,7 +49,7 @@ def main():
     if not os.environ.get("TG_QUIZ_BOT_TOKEN") or not os.environ.get("TG_QUIZ_CHAT_ID"):
         print("TG_QUIZ_BOT_TOKEN / TG_QUIZ_CHAT_ID secret नहीं है — कुछ नहीं भेजा।")
         return 1
-    for p in plan:
+    for p in (plan[:limit] if limit else plan):
         tg_quiz.send_video(p)
         state["sent"].append(p["url"])
         STATE.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")

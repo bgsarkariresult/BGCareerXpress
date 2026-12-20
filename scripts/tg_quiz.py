@@ -90,6 +90,30 @@ def is_public(url):
         return False
 
 
+def answers_text(qs):
+    """सारे सवालों के उत्तर + पूरी व्याख्या (पोल में व्याख्या 200 अक्षर तक ही आती है) -> 4000 अक्षर तक के टुकड़े"""
+    if not any(q.get("exp") for q in qs):
+        return []
+    parts, cur = [], "📝 उत्तर और व्याख्या\n"
+    for n, q in enumerate(qs, 1):
+        line = f"\n{n}. ({'abcd'[int(q['ans'])]}) {' '.join(str(q['opts'][int(q['ans'])]).split())}"
+        if q.get("exp"):
+            line += f"\n💡 {' '.join(str(q['exp']).split())}"
+        line += "\n"
+        if len(cur) + len(line) > 3900:
+            parts.append(cur)
+            cur = ""
+        cur += line
+    parts.append(cur)
+    return parts
+
+
+def send_answers(qs, url):
+    for text in answers_text(qs):
+        api("sendMessage", {"text": text, "disable_web_page_preview": "true"})
+        time.sleep(1.5)
+
+
 def send_video(item):
     qs = item["questions"]
     api("sendMessage", {"text": f"🎬 {item['title']}\n▶️ {item['url']}\n\n👇 इसी वीडियो के {len(qs)} सवाल, नीचे क्वीज़ में हल करें",
@@ -102,6 +126,7 @@ def send_video(item):
         else:
             print(f"सवाल {n} पोल नहीं बना")
         time.sleep(GAP)
+    send_answers(qs, item["url"])
     api("sendMessage", {"text": f"✅ {ok}/{len(qs)} सवाल भेजे गए। वीडियो: {item['url']}", "disable_web_page_preview": "true"})
     return ok
 
