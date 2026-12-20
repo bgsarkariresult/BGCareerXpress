@@ -38,6 +38,8 @@ Rules:
   Never solve the question yourself. If the page does not show the answer, or it is unclear, use null.
 - "explanation" only if printed on the page, otherwise "".
 - "exam": the exam name / date / shift printed next to that question (for example "SSC CGL 2022 Shift-1" or "RRB Group D 17/08/2022"), kept short. Copy it only if it is printed, otherwise "". Never guess it. Do not repeat it inside "question".
+- A page may be given as two images: the LEFT column, then the RIGHT column (then the next page the same way). Read them in that order; a question can start at the bottom of the left column and continue at the top of the right column.
+- In books with an "Ans. (c):" box under each question, the answer is the letter in that box and the explanation is the text inside the box. The exam name (e.g. "RRB NTPC (Stage-2) 14/06/2022 (Shift-I)") is printed just above that box: use it as "exam" for that question.
 - No option letters inside the option strings. If there are no questions, return []."""
 
 
@@ -102,15 +104,66 @@ def ocr_page(pdf, page, work):
     return out.read_text(encoding="utf-8")
 
 
+def _halves(im, jpg_bytes, cut):
+    import io
+    w, h = im.size
+    out = []
+    for box in ((0, 0, cut, h), (cut + 1, 0, w, h)):
+        buf = io.BytesIO()
+        im.crop(box).save(buf, "JPEG", quality=88)
+        out.append(buf.getvalue())
+    return out
+
+
+def split_columns(jpg_bytes):
+    """दो कॉलम वाला page हो तो बीच की खाली पट्टी पर काटकर [बायाँ, दायाँ] (हर एक बड़ा और साफ़ पढ़ने लायक); नहीं तो [पूरा]।"""
+    try:
+        import io
+        from PIL import Image
+        im = Image.open(io.BytesIO(jpg_bytes)).convert("L")
+        w, h = im.size
+        px = im.load()
+        lo, hi = int(w * 0.42), int(w * 0.58)
+        top, bot = int(h * 0.06), int(h * 0.94)            # ऊपर-नीचे की पट्टी (header/footer) गिनती से बाहर
+        blank, frac = [], []
+        for x in range(lo, hi):
+            dark = sum(1 for y in range(top, bot, 2) if px[x, y] < 160)
+            frac.append(dark / ((bot - top) / 2))
+            blank.append(frac[-1] < 0.03)
+        lines = [i for i, f in enumerate(frac) if f > 0.85]        # दोनों कॉलम के बीच पूरी ऊँचाई की खड़ी रेखा
+        if lines:
+            return _halves(im, jpg_bytes, lo + lines[len(lines) // 2])
+        best, run, start = (0, 0), 0, 0
+        for i, b in enumerate(blank + [False]):
+            if b:
+                if run == 0:
+                    start = i
+                run += 1
+            else:
+                if run > best[0]:
+                    best = (run, start)
+                run = 0
+        if best[0] < max(5, int(w * 0.004)):
+            return [jpg_bytes]
+        return _halves(im, jpg_bytes, lo + best[1] + best[0] // 2)
+    except Exception as e:  # noqa: BLE001
+        print("कॉलम नहीं काट सके, पूरा page भेज रहे:", e, flush=True)
+        return [jpg_bytes]
+
+
+def page_images(pdf, page, work):
+    sh(["pdftoppm", "-f", str(page), "-l", str(page), "-r", "150", "-jpeg", "-singlefile", str(pdf), str(work / "ai")])
+    return split_columns((work / "ai.jpg").read_bytes())
+
+
 def _ask_gemini(pdf, pages, work, key, model, waits=(30, 60, 120, 0)):
     cache = work / f"ai_{'_'.join(map(str, pages))}.json"
     if cache.exists():
         return load_json(cache)
     parts = [{"text": PROMPT}]
     for p in pages:
-        sh(["pdftoppm", "-f", str(p), "-l", str(p), "-r", "150", "-jpeg", "-singlefile", str(pdf), str(work / "ai")])
-        data = base64.b64encode((work / "ai.jpg").read_bytes()).decode()
-        parts.append({"inline_data": {"mime_type": "image/jpeg", "data": data}})
+        for img in page_images(pdf, p, work):
+            parts.append({"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(img).decode()}})
     body = json.dumps({"contents": [{"parts": parts}],
                        "generationConfig": {"responseMimeType": "application/json", "temperature": 0}}).encode()
     req = urllib.request.Request(
@@ -353,8 +406,8 @@ def ask_gemini(pdf, pages, work, key, model):
         return load_json(cache)
     parts = [{"text": PROMPT}]
     for p in pages:
-        sh(["pdftoppm", "-f", str(p), "-l", str(p), "-r", "150", "-jpeg", "-singlefile", str(pdf), str(work / "ai")])
-        parts.append({"image": base64.b64encode((work / "ai.jpg").read_bytes()).decode()})
+        for img in page_images(pdf, p, work):
+            parts.append({"image": base64.b64encode(img).decode()})
     items = backup_json(parts, vision=True)
     save_json(cache, items)
     return items
