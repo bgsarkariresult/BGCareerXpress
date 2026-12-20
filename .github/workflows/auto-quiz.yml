@@ -147,7 +147,14 @@ jobs:
           FILE: ${{ needs.plan.outputs.file }}
           VOICE: ${{ needs.plan.outputs.voice }}
           WORK: work/${{ needs.plan.outputs.key }}
-        run: python scripts/make_video.py --text-file "$FILE" --work "$WORK" --voice "$VOICE" --only "${{ matrix.batch.only }}"
+        run: |
+          # कभी-कभी एक कदम घंटों अटक जाता है (पहले 79 मिनट तक)। 15 मिनट में न बने तो रोककर फिर कोशिश;
+          # बन चुकी clips सेव रहती हैं, इसलिए दोबारा में सिर्फ़ बाकी काम होता है।
+          for try in 1 2 3; do
+            timeout 15m python scripts/make_video.py --text-file "$FILE" --work "$WORK" --voice "$VOICE" --only "${{ matrix.batch.only }}" && exit 0
+            echo "⚠️ कोशिश $try अटकी/फेल, फिर से..."
+          done
+          exit 1
 
       - name: बना हुआ काम सेव करें
         if: always()
