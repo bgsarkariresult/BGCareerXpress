@@ -30,7 +30,8 @@ def build(cfg, title, total, has_exp):
     custom = series and "|" in book                # .url में दिया अपना title: वही YouTube title बने
     if custom:
         head, search = book, ""
-        tail = f"part {part}"
+        word = re.search(r"[-–|]\s*(भाग|part)\s*\d+\s*$", title, re.I).group(1)
+        tail = f"{word} {part}"
         english = english or ""
     name = " | ".join(x for x in (head, search, tail) if x)
     if len(name) > 100:

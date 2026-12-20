@@ -540,7 +540,11 @@ def file_title(book):
 
 def part_title(title, part, custom):
     """अपना title हो तो 'title | part N', नहीं तो 'title - भाग N'"""
-    return f"{title} | part {part}" if custom else f"{title} - भाग {part}"
+    if not custom:
+        return f"{title} - भाग {part}"
+    m = re.search(r"\s*\|?\s*(part|भाग)\s*$", title, re.I)      # title के अंत में लिखा PART/part जैसा है, वैसा ही रहे
+    base, word = (title[:m.start()], m.group(1)) if m else (title, "part")
+    return f"{base} | {word} {part}"
 
 
 def book_title(stem):
