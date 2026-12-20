@@ -376,9 +376,14 @@ def sounds(d, secs):
     return tick, ding
 
 
-def still(png, audio, secs, out, lead=0.3, extra=None):
-    """तस्वीर + आवाज़ (lead सेकंड बाद शुरू) [+ extra आवाज़ जैसे ding शुरू में]"""
+def still(png, audio, secs, out, lead=0.3, extra=None, motion=False):
+    """तस्वीर + आवाज़ (lead सेकंड बाद शुरू) [+ extra आवाज़ जैसे ding शुरू में]। motion=True: धीमा ज़ूम + फ़ेड-इन/आउट"""
     ms = int(lead * 1000)
+    vmap, vfc = "0:v", ""
+    if motion:
+        vfc = ("[0:v]zoompan=z='min(1+0.0007*on,1.07)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1920x1080:fps=30,"
+               f"fade=t=in:st=0:d=0.5,fade=t=out:st={max(secs - 0.35, 0):.2f}:d=0.35,format=yuv420p[v];")
+        vmap = "[v]"
     if extra:
         fc = (f"[1:a]aresample=44100,aformat=channel_layouts=stereo,adelay={ms}|{ms}[v];"
               f"[2:a]aresample=44100,aformat=channel_layouts=stereo[x];[x][v]amix=inputs=2:normalize=0,apad[a]")
@@ -386,8 +391,8 @@ def still(png, audio, secs, out, lead=0.3, extra=None):
     else:
         fc = f"[1:a]aresample=44100,aformat=channel_layouts=stereo,adelay={ms}|{ms},apad[a]"
         ins = ["-i", str(audio)]
-    sh(["ffmpeg", "-y", "-loop", "1", "-framerate", "30", "-i", str(png), *ins, "-filter_complex", fc,
-        "-map", "0:v", "-map", "[a]", "-t", f"{secs:.2f}", *ENC, str(out)])
+    sh(["ffmpeg", "-y", "-loop", "1", "-framerate", "30", "-i", str(png), *ins, "-filter_complex", vfc + fc,
+        "-map", vmap, "-map", "[a]", "-t", f"{secs:.2f}", *ENC, str(out)])
     return out
 
 
@@ -551,10 +556,10 @@ def run():
     try:
         intro = clips / "intro.mp4"
         if extras and not intro.exists():
-            ia = voice.say(f"नमस्कार! {cfg['channel']} में आपका स्वागत है। आज हम {speakable(title)} के {total} महत्वपूर्ण प्रश्न देखेंगे। "
-                           "हर प्रश्न के बाद पाँच सेकंड का समय मिलेगा, उत्तर सोचिए और कमेंट में लिखिए। तो चलिए, शुरू करते हैं!", tmp / "intro.wav")
+            ia = voice.say(f"{cfg['channel']} में आपका स्वागत है। आज के {total} सवाल, हर सवाल पर पाँच सेकंड। तैयार हैं? चलिए, शुरू करें!",
+                           tmp / "intro.wav")
             still(shooter.shot(title_slide(cfg, title, "आज के महत्वपूर्ण प्रश्न", f"{total} प्रश्न"), tmp / "intro.png"),
-                  ia, duration(ia) + 1.2, tmp / "intro_s.mp4", lead=0.5)
+                  ia, duration(ia) + 0.6, tmp / "intro_s.mp4", lead=0.3, motion=True)
             (tmp / "intro_s.mp4").replace(intro)
         outro = clips / "outro.mp4"
         if extras and not outro.exists():
