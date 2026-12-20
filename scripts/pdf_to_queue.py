@@ -300,15 +300,23 @@ def backup_json(parts, vision):
     raise AiStop(" || ".join(errors) or "कोई backup AI key नहीं है")
 
 
+DEAD_KEYS = set()
+
+
 def ask_gemini(pdf, pages, work, key, model):
     """पेज पढ़ना: Gemini की हर key बारी-बारी, फिर Groq, फिर OpenRouter।"""
     keys, errors = gemini_keys(), []
     for i, k in enumerate(keys, 1):
+        if k in DEAD_KEYS:   # इस run में quota खत्म हो चुकी key पर समय नहीं गँवाना
+            errors.append(f"Gemini key #{i}: quota खत्म (इस run में छोड़ी)")
+            continue
         try:
             return _ask_gemini(pdf, pages, work, k, model, waits=(5, 0) if i < len(keys) else (30, 60, 120, 0))
         except AiStop as e:
             errors.append(f"Gemini key #{i}: {str(e)[:150]}")
             print("⚠️", errors[-1], flush=True)
+            if "429" in str(e):
+                DEAD_KEYS.add(k)
     if not (groq_key() or or_key()):
         raise AiStop(" || ".join(errors) or "कोई AI key नहीं है")
     print("Gemini रुका -> Groq/OpenRouter", flush=True)
@@ -331,11 +339,16 @@ def add_explanations(questions, key=None):
         return
     keys, errors = gemini_keys(), []
     for i, k in enumerate(keys, 1):
+        if k in DEAD_KEYS:   # इस run में quota खत्म हो चुकी key पर समय नहीं गँवाना
+            errors.append(f"Gemini key #{i}: quota खत्म (इस run में छोड़ी)")
+            continue
         try:
             return _add_explanations(questions, k, waits=(5, 0) if i < len(keys) else (30, 60, 120, 0))
         except AiStop as e:
             errors.append(f"Gemini key #{i}: {str(e)[:150]}")
             print("⚠️", errors[-1], flush=True)
+            if "429" in str(e):
+                DEAD_KEYS.add(k)
     if not (groq_key() or or_key()):
         raise AiStop(" || ".join(errors) or "कोई AI key नहीं है")
     print("Gemini रुका -> Groq/OpenRouter", flush=True)
