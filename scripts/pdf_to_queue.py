@@ -493,18 +493,66 @@ def book_title(stem):
     return one_line(re.sub(r"(?i)\b(done|final|copy)\b", "", name)) or stem
 
 
+ACTIVE_BOOKS = 2           # एक समय में इतनी किताबें चालू (नाम के क्रम में पहली); बाकी बैकअप
+SEQ_START = 1000           # queue फ़ाइल का क्रम-नंबर (पुरानी फ़ाइलों से बड़ा), ताकि किताबें बारी-बारी से निकलें
+
+
+class BookStop(Exception):
+    """एक किताब पर AI रुका; progress सेव है, दूसरी किताब आज़माई जा सकती है।"""
+    def __init__(self, error, note):
+        super().__init__(str(error))
+        self.error, self.note = error, note
+
+
+def pdf_total(book):
+    try:
+        return int(re.search(r"Pages:\s*(\d+)", sh(["pdfinfo", str(book)])).group(1))
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def next_batch(a):
-    """pdfs/ की पहली किताब से अगली एक फ़ाइल।"""
+    """pdfs/ की पहली 2 किताबों से बारी-बारी एक-एक फ़ाइल; एक अटके तो दूसरी से। बाकी किताबें बैकअप।"""
     books = sorted(p for p in (ROOT / "pdfs").glob("*") if p.suffix.lower() == ".pdf")
     if not books:
         print("pdfs/ में कोई PDF नहीं।")
         return
-    gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not any_ai():
         raise SystemExit("GEMINI_API_KEY (या GROQ_API_KEY / OPENROUTER_API_KEY) secret डालें, तभी किताब आगे पढ़ी जाएगी (वरना शक वाले प्रश्न छूट जाएँगे)।")
-    book = books[0]
     state_file = ROOT / "pdfs" / "progress.json"
     states = load_json(state_file) if state_file.exists() else {}
+    active = books[:ACTIVE_BOOKS]
+    names = [b.name for b in active]
+    order = active
+    if states.get("__last__") in names:                       # पिछली बार जिससे बनी, उसके बाद वाली पहले
+        i = names.index(states["__last__"])
+        order = active[i + 1:] + active[:i + 1]
+    lines, errors = [], []
+    for book in order:
+        try:
+            lines += run_book(a, book, states, state_file)
+        except BookStop as e:
+            errors.append(f"{book.name}: {e.error}")
+            lines.append(f"⚠️ {book.name} पर रुका ({str(e.error)[:90]}) — दूसरी किताब से चलाया")
+            continue
+        states["__last__"] = book.name
+        save_json(state_file, states)
+        break
+    else:
+        stopped(" || ".join(errors), "चालू किताबों पर AI रुका। प्रश्न सेव हैं, अगली run यहीं से चलेगी।")
+    left = sorted(p for p in (ROOT / "pdfs").glob("*") if p.suffix.lower() == ".pdf")
+    def stat(book):
+        st = states.get(book.name) or {}
+        return f"{book.name} (page {max(st.get('next', 1) - 1, 0)}/{pdf_total(book)})"
+    lines.append("📚 चालू: " + (", ".join(stat(b) for b in left[:ACTIVE_BOOKS]) or "कोई नहीं"))
+    if left[ACTIVE_BOOKS:]:
+        lines.append("🗂️ बैकअप में: " + ", ".join(b.name for b in left[ACTIVE_BOOKS:]))
+    summary(lines)
+
+
+def run_book(a, book, states, state_file):
+    """एक किताब से अगली एक फ़ाइल। लौटाता है: सूचना की पंक्तियाँ। AI रुके तो BookStop।"""
+    gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
     digest = file_hash(book)
     st = states.get(book.name)
     if not st or st.get("hash") != digest:
@@ -512,7 +560,7 @@ def next_batch(a):
     states[book.name] = st
     work = ROOT / "work" / "pdf" / digest[:12]
     work.mkdir(parents=True, exist_ok=True)
-    total = int(re.search(r"Pages:\s*(\d+)", sh(["pdfinfo", str(book)])).group(1))
+    total = pdf_total(book)
     title = a.title or book_title(book.stem)
     slug = (re.sub(r"[^\wऀ-ॿ]+", "-", book.stem).strip("-") or "pdf") + "-" + digest[:4]
     want_n, start, held_n = max(1, a.per_video), st["next"], 0
@@ -524,7 +572,7 @@ def next_batch(a):
             good, held, _, _ = extract(book, pages, [page], work, gem_key)
         except AiStop as e:
             save_json(state_file, states)
-            stopped(e, f"page {page} पर रुका। अगली run यहीं से चलेगी।")
+            raise BookStop(e, f"page {page} पर रुका। अगली run यहीं से चलेगी।")
         st["carry"] = dedupe(st["carry"] + good)
         if held:
             write_review(slug, held)
@@ -539,12 +587,14 @@ def next_batch(a):
             add_explanations(st["carry"][:want_n + EXTRA], gem_key)
         except AiStop as e:
             save_json(state_file, states)
-            stopped(e, "व्याख्या नहीं बनीं। प्रश्न सेव हैं, अगली run यहीं से चलेगी।")
+            raise BookStop(e, "व्याख्या नहीं बनीं। प्रश्न सेव हैं, अगली run यहीं से चलेगी।")
         batch, st["carry"] = st["carry"][:want_n + EXTRA], st["carry"][want_n + EXTRA:]
     name = ""
     if batch:
         text, count = queue_text(f"{title} - भाग {st['part']}", batch)
-        name = f"{slug}-{st['part']:03d}.txt"
+        seq = int(states.get("__seq__", SEQ_START))
+        states["__seq__"] = seq + 1
+        name = f"{seq:05d}-{slug}-{st['part']:03d}.txt"      # क्रम-नंबर पहले: कतार में किताबें बारी-बारी
         (ROOT / "queue").mkdir(exist_ok=True)
         (ROOT / "queue" / name).write_text(text, encoding="utf-8")
         st["part"] += 1
@@ -552,7 +602,7 @@ def next_batch(a):
         del states[book.name]
         book.unlink()
     save_json(state_file, states)
-    summary([f"📘 {book.name}: page {start}-{st['next'] - 1} (कुल {total})",
+    return ([f"📘 {book.name}: page {start}-{st['next'] - 1} (कुल {total})",
              f"नई फ़ाइल: {name} — {len(batch)} प्रश्न" if name else "अभी पूरे प्रश्न नहीं हुए, अगली run आगे पढ़ेगी।",
              f"अगली बार के लिए बचे: {len(st['carry'])}, रुके (review/): {held_n}"]
             + (["✅ किताब पूरी हुई।"] if done and not st["carry"] else []))
