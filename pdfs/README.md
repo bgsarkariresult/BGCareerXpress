@@ -9,3 +9,13 @@ GitHub वेबसाइट से 25 MB तक ही फ़ाइल चढ�
 2. Publish के बाद PDF के नाम पर **right click → Copy link address**।
 3. `pdfs/` में एक नई फ़ाइल बनाएँ, जैसे `2_Polity.url`, और उसमें सिर्फ़ वही link चिपका दें। बाकी किताबों की तरह नाम का क्रम और बारी-बारी चलेगा। किताब पूरी होने पर यह `.url` फ़ाइल हट जाएगी (Release पर PDF रहेगी)।
 
+
+## अपना title (.url फ़ाइल में)
+`.url` फ़ाइल की **पहली लाइन** में PDF का link और **दूसरी लाइन** में title लिखें:
+
+```
+https://github.com/.../book.pdf
+शीर्षक: RRB General Knowledge Hindi | Railway Foundation Course
+```
+हर वीडियो का नाम बनेगा: `RRB General Knowledge Hindi | Railway Foundation Course | part 1`, `... | part 2` …
+दूसरी लाइन न हो तो title फ़ाइल के नाम से बनता है (`- भाग N`)।

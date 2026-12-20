@@ -21,7 +21,7 @@ RED = "linear-gradient(#e3120b,#990000)"
 
 def split_title(title):
     """'Railway Science Hindi - भाग 2' -> ('विज्ञान', 2)"""
-    m = re.match(r"(.*?)\s*[-–|]\s*भाग\s*(\d+)\s*$", title)
+    m = re.match(r"(.*?)\s*[-–|]\s*(?:भाग|part)\s*(\d+)\s*$", title, re.I)
     name, part = (m.group(1), int(m.group(2))) if m else (title, 1)
     short = " ".join(re.sub(r"(?i)\b(railway|hindi|in|done)\b|\d+\.", " ", name).split()) or name
     for key, hindi in SUBJECTS.items():          # लंबे file नाम के अंदर विषय हो तो वही लिखो
@@ -42,7 +42,7 @@ def is_wide(path):
 
 def book_name(title):
     """'Railway Science Hindi - भाग 2' -> 'railway science hindi' (भाग हटाकर, यानी किताब का नाम)"""
-    return " ".join(re.sub(r"\s*[-–|]\s*भाग\s*\d+\s*$", "", title).lower().split())
+    return " ".join(re.sub(r"\s*[-–|]\s*(?:भाग|part)\s*\d+\s*$", "", title, flags=re.I).lower().split())
 
 
 def pick(name, wide, forced=0):

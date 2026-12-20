@@ -32,3 +32,9 @@ class T(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CustomTitleTest(unittest.TestCase):
+    def test_custom_title_kept(self):
+        t = "RRB General Knowledge Hindi | Railway Foundation Course | part 3"
+        self.assertEqual(youtube_meta.build(CFG, t, 10, True)["title"], t)

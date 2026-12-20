@@ -450,12 +450,12 @@ def queue_text(title, batch):
     return text, count
 
 
-def write_queue(title, slug, questions, per_video):
+def write_queue(title, slug, questions, per_video, custom=False):
     names = []
     (ROOT / "queue").mkdir(exist_ok=True)
     for k in range(0, len(questions), per_video):
         part = k // per_video + 1
-        text, count = queue_text(f"{title} - भाग {part}", questions[k:k + per_video])
+        text, count = queue_text(part_title(title, part, custom), questions[k:k + per_video])
         name = f"{slug}-{part:03d}.txt"
         (ROOT / "queue" / name).write_text(text, encoding="utf-8")
         names.append(f"{name} ({count})")
@@ -502,6 +502,22 @@ def stopped(error, note):
     msg = f"⏸️ PDF का काम रुका (AI): {error}\n{note}\n" + notify.run_link()
     notify.send(msg)
     raise SystemExit(msg)
+
+
+def file_title(book):
+    """.url फ़ाइल की दूसरी लाइन 'शीर्षक: ...' (या 'title: ...') हो तो वही title; नहीं तो ''।"""
+    if book.suffix.lower() != ".url":
+        return ""
+    for line in book.read_text(encoding="utf-8-sig").splitlines()[1:]:
+        m = re.match(r"\s*(?:शीर्षक|title)\s*[:：=]\s*(.+)", line, re.I)
+        if m:
+            return one_line(m.group(1))
+    return ""
+
+
+def part_title(title, part, custom):
+    """अपना title हो तो 'title | part N', नहीं तो 'title - भाग N'"""
+    return f"{title} | part {part}" if custom else f"{title} - भाग {part}"
 
 
 def book_title(stem):
@@ -603,7 +619,9 @@ def run_book(a, book, states, state_file):
     work.mkdir(parents=True, exist_ok=True)
     total = pdf_total(src)
     st["total"] = total
-    title = a.title or book_title(book.stem)
+    custom_title = file_title(book)
+    title = a.title or custom_title or book_title(book.stem)
+    custom = bool(custom_title and not a.title)
     slug = (re.sub(r"[^\wऀ-ॿ]+", "-", book.stem).strip("-") or "pdf") + "-" + digest[:4]
     want_n, start, held_n = max(1, a.per_video), st["next"], 0
 
@@ -635,7 +653,7 @@ def run_book(a, book, states, state_file):
         batch, st["carry"] = st["carry"][:want_n + EXTRA], st["carry"][want_n + EXTRA:]
     name = ""
     if batch:
-        text, count = queue_text(f"{title} - भाग {st['part']}", batch)
+        text, count = queue_text(part_title(title, st["part"], custom), batch)
         seq = int(states.get("__seq__", SEQ_START))
         states["__seq__"] = seq + 1
         name = f"{seq:05d}-{slug}-{st['part']:03d}.txt"      # क्रम-नंबर पहले: कतार में किताबें बारी-बारी

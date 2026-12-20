@@ -17,7 +17,7 @@ def build(cfg, title, total, has_exp):
     if title == cfg.get("default_title", "महत्वपूर्ण प्रश्न"):
         title = "GK"
     subject, part = split_title(title)
-    book = re.sub(r"\s*[-–|]\s*भाग\s*\d+\s*$", "", title).strip()
+    book = re.sub(r"\s*[-–|]\s*(?:भाग|part)\s*\d+\s*$", "", title, flags=re.I).strip()
     series = book != title.strip()
     english = ENGLISH.get(subject)
     if english:
@@ -27,6 +27,11 @@ def build(cfg, title, total, has_exp):
     else:                                          # विषय पहचाना न जाए तो दिया हुआ नाम ही
         head, search, english = book, f"{exam} महत्वपूर्ण प्रश्न", ""
     tail = f"भाग {part}" if series else ""
+    custom = series and "|" in book                # .url में दिया अपना title: वही YouTube title बने
+    if custom:
+        head, search = book, ""
+        tail = f"part {part}"
+        english = english or ""
     name = " | ".join(x for x in (head, search, tail) if x)
     if len(name) > 100:
         name = " | ".join(x for x in (head, tail) if x)
@@ -47,7 +52,7 @@ def build(cfg, title, total, has_exp):
 
     hashes = ["#" + re.sub(r"[^A-Za-z0-9]", "", x) for x in (exam, english) if re.search("[A-Za-z]", x)]
     hashtags = list(dict.fromkeys(hashes + cfg.get("hashtags", [])))[:8]
-    intro = (f"{head} | {search}\n"
+    intro = (f"{head}" + (f" | {search}" if search else "") + "\n"
              f"{exam} {year}, ALP, Group D और SSC के लिए {total} प्रश्न, 4 विकल्प, 5 सेकंड टाइमर और सही उत्तर"
              + (" व्याख्या के साथ" if has_exp else "") + "।")
     playlist = f"{book} | {exam} प्रश्न"[:150] if series else ""
