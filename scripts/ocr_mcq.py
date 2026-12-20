@@ -185,7 +185,8 @@ def to_text(q, n=1):
     if q["ans"] is None or len(q["opts"]) != 4:
         return ""
     for exp in (q["exp"], ""):
-        lines = [f"{n}. {q['q']}"] + [f"({c}) {o}" for c, o in zip("abcd", q["opts"])]
+        exam = f"{q['exam']} प्रश्न: " if q.get("exam") else ""
+        lines = [f"{n}. {exam}{q['q']}"] + [f"({c}) {o}" for c, o in zip("abcd", q["opts"])]
         lines.append(f"सही उत्तर: ({'abcd'[q['ans']]})")
         if exp:
             lines.append(f"व्याख्या: {exp}")

@@ -31,12 +31,13 @@ MAX_PAGES = 80             # एक run में इससे ज़्या�
 
 PROMPT = """These are page images from an Indian competitive-exam MCQ book or lecture slide.
 Copy every multiple-choice question that is visible. Return a JSON array; each item:
-{"number": int or null, "question": str, "options": [4 strings], "answer": "a"|"b"|"c"|"d"|null, "explanation": str}
+{"number": int or null, "question": str, "exam": str, "options": [4 strings], "answer": "a"|"b"|"c"|"d"|null, "explanation": str}
 Rules:
 - Use the Hindi text when a question is printed in both Hindi and English.
 - "answer" must be ONLY what the page itself shows: a printed answer key, or a hand-drawn tick/circle on one option.
   Never solve the question yourself. If the page does not show the answer, or it is unclear, use null.
 - "explanation" only if printed on the page, otherwise "".
+- "exam": the exam name / date / shift printed next to that question (for example "SSC CGL 2022 Shift-1" or "RRB Group D 17/08/2022"), kept short. Copy it only if it is printed, otherwise "". Never guess it. Do not repeat it inside "question".
 - No option letters inside the option strings. If there are no questions, return []."""
 
 
@@ -146,7 +147,8 @@ def from_ai(item, page):
             return None
         return {"num": num if isinstance(num, int) else None, "page": page, "q": q, "opts": opts,
                 "ans": "abcd".index(ans) if ans in ("a", "b", "c", "d") else None,
-                "exp": one_line(str(item.get("explanation") or "")), "doubt": "", "ai": True}
+                "exp": one_line(str(item.get("explanation") or "")), "doubt": "", "ai": True,
+                "exam": one_line(str(item.get("exam") or ""))[:45]}
     except (KeyError, TypeError, AttributeError):
         return None
 

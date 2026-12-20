@@ -257,7 +257,7 @@ body{{width:1920px;height:1080px;overflow:hidden;font-family:{cfg['font']};color
 .top b{{background:#ffb703;color:#1b1b1b;padding:6px 26px;border-radius:40px;font-size:34px}}
 .bar{{height:10px;background:#ffffff26;border-radius:8px;margin:16px 0 26px}}.bar i{{display:block;height:100%;background:#ffb703;border-radius:8px}}
 .fit{{position:absolute;left:80px;right:80px;top:150px;bottom:120px;display:flex;flex-direction:column;justify-content:center;overflow:hidden}}
-.head{{align-self:flex-start;background:#ffffff1f;border:2px solid #ffffff40;border-radius:14px;padding:6px 22px;font-size:calc(var(--f)*.62);margin-bottom:18px;color:#ffd166}}
+.head{{align-self:flex-start;background:#ffffff1f;border:2px solid #ffffff40;border-radius:14px;padding:6px 22px;font-size:calc(var(--f)*.62);margin-top:20px;color:#ffd166}}
 .q{{font-weight:700;font-size:calc(var(--f)*1.12);line-height:1.42}}
 .opts{{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:34px}}
 .opts.one{{grid-template-columns:1fr;gap:16px}}
@@ -290,8 +290,8 @@ def q_slide(q, cfg, total, state, timer=None):
         opts += f'<div class="{c}"><span>{L[i]}</span><div>{esc(t)}{tick}</div></div>'
     head = f'<div class="head">{esc(q["head"])}</div>' if q.get("head") else ""
     tm = f'<div class="timer">{timer}</div>' if timer else ""
-    return (f'<div class="s">{top(cfg, q["_i"], total)}</div><div class="fit">{head}'
-            f'<div class="q">{esc(q["q"])}</div><div class="opts{" one" if long else ""}">{opts}</div></div>'
+    return (f'<div class="s">{top(cfg, q["_i"], total)}</div><div class="fit">'
+            f'<div class="q">{esc(q["q"])}</div>{head}<div class="opts{" one" if long else ""}">{opts}</div></div>'
             f'{tm}<div class="wm">{esc(cfg["channel"])}</div>')
 
 

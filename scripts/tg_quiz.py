@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""YouTube पर वीडियो पब्लिक होते ही उसके सवाल Telegram group में क्वीज़ पोल बनाकर भेजता है।
+
+  upload.py हर अपलोड के बाद add() से tg_queue.json में वीडियो + सवाल लिख देता है।
+  Worker तय समय पर tg-quiz.yml चलाता है -> यह script: जो वीडियो अब पब्लिक हो चुकी है, उसका लिंक + सवाल भेजता है।
+
+env: TELEGRAM_BOT_TOKEN, TG_QUIZ_CHAT_ID  (group का id, जैसे -1001234567890; bot group का admin हो)
+"""
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FILE = ROOT / "tg_queue.json"
+WAIT_MIN = int(os.environ.get("TG_WAIT_MIN", "25"))   # वीडियो पब्लिक होने का इंतज़ार, मिनट
+GAP = float(os.environ.get("TG_GAP", "3.2"))          # दो पोल के बीच सेकंड (Telegram: ~20/मिनट)
+
+
+def load():
+    try:
+        return json.loads(FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+
+
+def save(items):
+    FILE.write_text(json.dumps(items[-40:], ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def add(url, title, publish_at, questions):
+    """upload.py से: publish_at = UTC datetime (शेड्यूल न हो तो अभी)।"""
+    items = load()
+    if any(i["url"] == url for i in items):
+        return
+    items.append({"url": url, "title": title, "publish_at": publish_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                  "sent": False,
+                  "questions": [{k: q.get(k, "") for k in ("n", "head", "q", "opts", "ans", "exp")} for q in questions]})
+    save(items)
+
+
+def cut(text, n):
+    text = " ".join(str(text).split())
+    return text if len(text) <= n else text[:n - 1].rstrip() + "…"
+
+
+def poll_params(q, n):
+    head = f"[{q['head']}] " if q.get("head") else ""
+    return {"question": cut(f"{n}. {head}{q['q']}", 300),
+            "options": json.dumps([cut(o, 100) for o in q["opts"]], ensure_ascii=False),
+            "type": "quiz", "correct_option_id": int(q["ans"]),
+            **({"explanation": cut(q["exp"], 200)} if q.get("exp") else {})}
+
+
+def api(method, params):
+    token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TG_QUIZ_CHAT_ID")
+    data = urllib.parse.urlencode({"chat_id": chat, **params}).encode()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{token}/{method}", data=data),
+                                    timeout=30) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        body = e.read().decode(errors="replace")
+        if e.code == 429:
+            try:
+                wait = int(json.loads(body)["parameters"]["retry_after"]) + 1
+            except Exception:  # noqa: BLE001
+                wait = 20
+            print(f"Telegram ने रोका, {wait}s रुकता हूँ")
+            time.sleep(wait)
+            return api(method, params)
+        print(f"Telegram {method} HTTP {e.code}: {body[:200]}")
+    except Exception as e:  # noqa: BLE001
+        print(f"Telegram {method} गड़बड़: {e}")
+    return None
+
+
+def is_public(url):
+    """oEmbed सिर्फ़ पब्लिक वीडियो पर 200 देता है (private/शेड्यूल्ड पर नहीं)।"""
+    try:
+        with urllib.request.urlopen("https://www.youtube.com/oembed?format=json&url=" + urllib.parse.quote(url),
+                                    timeout=20) as r:
+            return r.status == 200
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def send_video(item):
+    qs = item["questions"]
+    api("sendMessage", {"text": f"🎬 {item['title']}\n▶️ {item['url']}\n\n👇 इसी वीडियो के {len(qs)} सवाल, नीचे क्वीज़ में हल करें",
+                        "disable_web_page_preview": "false"})
+    ok = 0
+    for n, q in enumerate(qs, 1):
+        res = api("sendPoll", poll_params(q, n))
+        if res and res.get("ok"):
+            ok += 1
+        else:
+            print(f"सवाल {n} पोल नहीं बना")
+        time.sleep(GAP)
+    api("sendMessage", {"text": f"✅ {ok}/{len(qs)} सवाल भेजे गए। वीडियो: {item['url']}", "disable_web_page_preview": "true"})
+    return ok
+
+
+def main():
+    if not os.environ.get("TELEGRAM_BOT_TOKEN") or not os.environ.get("TG_QUIZ_CHAT_ID"):
+        print("TELEGRAM_BOT_TOKEN / TG_QUIZ_CHAT_ID secret नहीं है — कुछ नहीं भेजा।")
+        return 0
+    items = load()
+    now = datetime.now(timezone.utc)
+    deadline = time.time() + WAIT_MIN * 60
+    for item in items:
+        if item.get("sent"):
+            continue
+        due = datetime.strptime(item["publish_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        if due - now > timedelta(minutes=WAIT_MIN):
+            continue                                   # अभी दूर है, अगली बार
+        if now - due > timedelta(days=3):
+            item["sent"] = "expired"
+            continue
+        while not is_public(item["url"]) and time.time() < deadline:
+            print("वीडियो अभी पब्लिक नहीं हुई, 60s बाद फिर देखता हूँ:", item["url"])
+            time.sleep(60)
+        if not is_public(item["url"]):
+            print("अब भी पब्लिक नहीं — अगली बार:", item["url"])
+            continue
+        send_video(item)
+        item["sent"] = True
+        save(items)
+    save(items)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
