@@ -297,13 +297,14 @@ def groq_models(vision, cfg):
             ids = [m["id"] for m in json.load(r).get("data", []) if m.get("active", True)]
         bad = ("whisper", "guard", "tts", "playai", "orpheus", "embed", "distil")
         ids = [i for i in ids if not any(b in i for b in bad)]
+        print("Groq के मॉडल:", ", ".join(ids)[:600], flush=True)
         if vision:
-            found = [i for i in ids if re.search(r"scout|maverick|vision|-vl|vl-", i)]
+            found = [i for i in ids if re.search(r"scout|maverick|vision|-vl|vl-|llama-4|gemma|qwen|kimi|gpt-oss", i)]
         else:
             found = [i for i in ids if re.search(r"70b|120b|versatile|gpt-oss|kimi|qwen", i)]
     except Exception as e:  # noqa: BLE001
         print("Groq मॉडल सूची नहीं मिली:", e, flush=True)
-    names = [first] + found[:5]
+    names = [first] + found[:8]
     if not vision:
         names.append("llama-3.3-70b-versatile")
     return [n for n in dict.fromkeys(names) if n]
