@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""7 din ka video stock: roz 3 video public (21 schedule), roz zyada se zyada 5 video banti hain.
+"""7 din ka video stock: roz 2 video public (14 schedule), roz zyada se zyada 5 video banti hain.
 
   check    stock bhara ho (ya aaj 5 ban chuki) to  full=true  likhta hai
   record   upload hui video ko itihaas me likho; stock kam ho to  more=true  likhta hai
@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import yt_schedule  # noqa: E402
 from common import ROOT, load_json  # noqa: E402
 
-PER_DAY = 3
+PER_DAY = 2
 STOCK_DAYS = 7
 STOCK_VIDEOS = PER_DAY * STOCK_DAYS
 DAILY_MAX = 5

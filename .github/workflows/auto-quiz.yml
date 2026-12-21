@@ -37,7 +37,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
 
-      - name: स्टॉक भरा है? (7 दिन = 21 वीडियो; रोज़ ज़्यादा से ज़्यादा 5)
+      - name: स्टॉक भरा है? (7 दिन = 14 वीडियो; रोज़ ज़्यादा से ज़्यादा 5)
         id: stock
         run: python scripts/quiz_stock.py check
 
@@ -245,7 +245,7 @@ jobs:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-          YT_SCHEDULE_TIMES: "08:00,14:00,18:00"   # IST; khali karo to schedule band (purana unlisted tarika)
+          YT_SCHEDULE_TIMES: "08:00,18:00"   # IST; khali karo to schedule band (purana unlisted tarika)
         run: |
           PRIVACY=$(python -c "import json;print(json.load(open('config.json',encoding='utf-8')).get('auto_privacy','unlisted'))")
           python scripts/upload.py "$WORK" --privacy "$PRIVACY"
