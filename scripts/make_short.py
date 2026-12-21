@@ -24,7 +24,8 @@ import shorts_stock  # noqa: E402
 import tg_quiz  # noqa: E402
 
 W, H = 1080, 1920
-SHORT_RATE = "+25%"       # आवाज़ 1.25 गुना तेज़ (सुर नहीं बिगड़ता)
+SPEED_UP = 1.4            # लंबे वीडियो की आवाज़ से इतनी गुना तेज़ (पहले 1.25 था)
+SHORT_RATE = "+40%"       # Madhur (बैकअप आवाज़) के लिए वही तेज़ी
 HOOKS = [
     "रेलवे परीक्षा में पूछा जा चुका सवाल, पाँच सेकंड में बताइए!",
     "क्या आप इसका सही जवाब जानते हैं?",
@@ -230,11 +231,12 @@ def meta_for(picked, cfg):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", required=True)
-    ap.add_argument("--voice", default="madhur", choices=list(mv.VOICES))
+    ap.add_argument("--voice", default="kokoro+madhur", choices=list(mv.VOICES))
     ap.add_argument("--no-tts", action="store_true")
     args = ap.parse_args()
     cfg = load_config()
     cfg["edge_rate"] = SHORT_RATE
+    cfg["kokoro_speed"] = round(float(cfg.get("kokoro_speed", 0.95)) * SPEED_UP, 2)      # वही Kokoro आवाज़ जो लंबे वीडियो में है
     mv.PRON.update(cfg.get("pronounce", {}))
     work = Path(args.work).resolve()
     work.mkdir(parents=True, exist_ok=True)

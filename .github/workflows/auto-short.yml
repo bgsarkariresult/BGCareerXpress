@@ -43,12 +43,28 @@ jobs:
           pip install -r requirements.txt
           playwright install --with-deps chromium
 
+      - name: Kokoro model cache (लंबे वीडियो वाली ही आवाज़)
+        if: steps.stock.outputs.full != 'true'
+        id: kokoro
+        uses: actions/cache@v4
+        with:
+          path: models
+          key: kokoro-model-v1.0
+
+      - name: Kokoro model download
+        if: steps.stock.outputs.full != 'true' && steps.kokoro.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p models
+          for f in kokoro-v1.0.onnx voices-v1.0.bin; do
+            curl -fsSL --retry 5 -o "models/$f" "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f"
+          done
+
       - name: शॉर्ट बनाओ
         id: make
         if: steps.stock.outputs.full != 'true'
         run: |
           for try in 1 2 3; do
-            timeout 15m python scripts/make_short.py --work work/short --voice madhur && exit 0
+            timeout 15m python scripts/make_short.py --work work/short --voice kokoro+madhur && exit 0
             echo "⚠️ कोशिश $try अटकी/फेल, फिर से..."
           done
           exit 1
