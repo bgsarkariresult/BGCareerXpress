@@ -95,3 +95,49 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 एक PDF के सभी भागों पर एक ही डिज़ाइन रहता है; 4 डिज़ाइन में से वह किताब के नाम से तय होता है (`scripts/thumbnail.py`)।
 - ट्रेन फ़ोटो: `assets/trains/`
 - `config.json`: `thumb_exam`, `thumb_year`, `thumb_line`, `thumb_design` (0 = किताब के नाम से, 1-4 = हर किताब पर वही)
+
+---
+
+# रिपो का ढाँचा (बॉट के लिए संदर्भ)
+
+पूरा चैनल इसी रिपो में चलता है: **PDF → प्रश्न → क्विज़ वीडियो → YouTube → Telegram पोल + Shorts**।
+
+## Workflows
+
+| Workflow | कब | क्या करता है |
+|---|---|---|
+| `pdf-questions.yml` (PDF से प्रश्न) | रोज़ 4 बार (IST 04:47, 10:47, 14:47, 17:47) या हाथ से | `scripts/pdf_to_queue.py`: `pdfs/` से 25–30 प्रश्न → `queue/`; अधूरे `review/` में |
+| `auto-quiz.yml` (Auto Quiz) | रोज़ 4 बार या हाथ से | `queue/` की अगली फ़ाइल → वीडियो → YouTube; सफल पर `done/`, गलत format या 3 बार फ़ेल पर `failed/` |
+| `quiz-video.yml` | हाथ से | टेक्स्ट paste करके वीडियो (ऊपर "वीडियो कैसे बनाएँ") |
+| `auto-short.yml` | रोज़ 3 Shorts | पुराने public वीडियो के 1 सवाल से Short (नया AI नहीं); 7 दिन का स्टॉक, रोज़ ज़्यादा से ज़्यादा 5 बनती हैं |
+| `tg-quiz.yml` | बाहरी Worker वीडियो public होने के समय चलाता है | वीडियो के सवाल Telegram group में क्विज़ पोल |
+| `tg-backfill.yml` | हाथ से, एक बार | पुराने वीडियो के पोल (पहले `send=false` से जाँच) |
+| `static.yml` | push / हाथ से | GitHub Pages |
+
+## YouTube slots (IST, `YT_SCHEDULE_TIMES`)
+
+- क्विज़ वीडियो: 08:00, 18:00 (`auto-quiz.yml`)
+- Shorts: 12:00, 16:00, 20:00 (`auto-short.yml`)
+- वीडियो private अपलोड होकर slot पर public होता है; भरे slot `yt_slots/` में फ़ाइल बनकर रहते हैं।
+
+## scripts/
+
+`pdf_to_queue.py`, `ocr_mcq.py` (PDF/OCR → प्रश्न), `parse_quiz.py`, `make_video.py`, `make_short.py`, `upload.py`, `upload_short.py`, `youtube_meta.py`, `thumbnail.py`, `auto_queue.py` (queue/done/failed), `quiz_stock.py`, `shorts_stock.py`, `yt_schedule.py`, `tg_quiz.py`, `tg_backfill.py`, `notify.py`, `common.py`। `tests/` में परीक्षण हैं।
+
+## State फ़ाइलें (बॉट खुद बदलता है)
+
+`quiz_history.json`, `shorts_history.json`, `tg_queue.json`, `tg_backfill*.json`, `pdfs/progress.json`, `yt_slots/`, `queue/`, `done/`, `failed/`, `review/`
+
+## Secrets (सिर्फ़ नाम)
+
+`YT_CLIENT`, `YT_TOKEN` (या `YT_CLIENT_ID`/`YT_CLIENT_SECRET`/`YT_REFRESH_TOKEN`), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TG_QUIZ_BOT_TOKEN`, `TG_QUIZ_CHAT_ID`, `GEMINI_API_KEY`, `GEMINI_API_KEY_2/3`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`
+
+## समस्या आए तो
+
+- `invalid_grant`: YouTube token एक्सपायर; नया `YT_TOKEN` बनाएँ।
+- Gemini/Groq limit पर PDF का काम रुके तो बाद में वही workflow फिर चलाएँ; हो चुके pages दोबारा नहीं जाते।
+- `review/` की फ़ाइलों के प्रश्न अधूरे हैं; हाथ से ठीक करके `queue/` में डालें।
+
+## काम का इतिहास
+
+- 2026-12-22: README में रिपो का ढाँचा जोड़ा (कोड पढ़कर)।
