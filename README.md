@@ -142,3 +142,4 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 
 - 2026-12-22: README में रिपो का ढाँचा जोड़ा (कोड पढ़कर)।
 - 2026-12-22: PDF से प्रश्न workflow में `pillow` install जोड़ा (इसके बिना page के कॉलम अलग नहीं कटते थे)।
+- 2026-12-22: Groq/OpenRouter को सिर्फ़ text वाला अनुरोध अब string में जाता है, और तस्वीर वाले काम से `gpt-oss` मॉडल हटाए (`messages[0].content must be a string` error)।

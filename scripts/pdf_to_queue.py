@@ -279,6 +279,8 @@ def chat_json(label, url, key, models, parts):
             content.append({"type": "text", "text": part["text"]})
         else:
             content.append({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + part["image"]}})
+    if all("text" in part for part in parts):
+        content = "\n\n".join(part["text"] for part in parts)   # text वाले मॉडल को content string चाहिए
     error = f"{label}: कोई मॉडल नहीं मिला"
     for model in models:
         body = json.dumps({"model": model, "temperature": 0,
@@ -352,7 +354,7 @@ def groq_models(vision, cfg):
         ids = [i for i in ids if not any(b in i for b in bad)]
         print("Groq के मॉडल:", ", ".join(ids)[:600], flush=True)
         if vision:
-            found = [i for i in ids if re.search(r"scout|maverick|vision|-vl|vl-|llama-4|gemma|qwen|kimi|gpt-oss", i)]
+            found = [i for i in ids if re.search(r"scout|maverick|vision|-vl|vl-|llama-4|gemma|qwen|kimi", i)]
         else:
             found = [i for i in ids if re.search(r"70b|120b|versatile|gpt-oss|kimi|qwen", i)]
     except Exception as e:  # noqa: BLE001
