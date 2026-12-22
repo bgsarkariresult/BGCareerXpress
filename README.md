@@ -141,3 +141,4 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 ## काम का इतिहास
 
 - 2026-12-22: README में रिपो का ढाँचा जोड़ा (कोड पढ़कर)।
+- 2026-12-22: PDF से प्रश्न workflow में `pillow` install जोड़ा (इसके बिना page के कॉलम अलग नहीं कटते थे)।
