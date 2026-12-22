@@ -107,9 +107,9 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 | Workflow | कब | क्या करता है |
 |---|---|---|
 | `pdf-questions.yml` (PDF से प्रश्न) | रोज़ 4 बार (IST 04:47, 10:47, 14:47, 17:47) या हाथ से | `scripts/pdf_to_queue.py`: `pdfs/` से 25–30 प्रश्न → `queue/`; अधूरे `review/` में |
-| `auto-quiz.yml` (Auto Quiz) | रोज़ 4 बार या हाथ से | `queue/` की अगली फ़ाइल → वीडियो → YouTube; सफल पर `done/`, गलत format या 3 बार फ़ेल पर `failed/` |
+| `auto-quiz.yml` (Auto Quiz) | रोज़ 4 बार, बाहरी ट्रिगर से (workflow में सिर्फ़ `workflow_dispatch` है, cron नहीं) या हाथ से | `queue/` की अगली फ़ाइल → वीडियो → YouTube; सफल पर `done/`, गलत format या 3 बार फ़ेल पर `failed/` |
 | `quiz-video.yml` | हाथ से | टेक्स्ट paste करके वीडियो (ऊपर "वीडियो कैसे बनाएँ") |
-| `auto-short.yml` | रोज़ 3 Shorts | पुराने public वीडियो के 1 सवाल से Short (नया AI नहीं); 7 दिन का स्टॉक, रोज़ ज़्यादा से ज़्यादा 5 बनती हैं |
+| `auto-short.yml` | रोज़ 3 बार, बाहरी ट्रिगर से (cron नहीं) या हाथ से | पुराने public वीडियो के 1 सवाल से Short (नया AI नहीं); 7 दिन का स्टॉक, रोज़ ज़्यादा से ज़्यादा 5 बनती हैं |
 | `tg-quiz.yml` | बाहरी Worker वीडियो public होने के समय चलाता है | वीडियो के सवाल Telegram group में क्विज़ पोल |
 | `tg-backfill.yml` | हाथ से, एक बार | पुराने वीडियो के पोल (पहले `send=false` से जाँच) |
 | `static.yml` | push / हाथ से | GitHub Pages |
