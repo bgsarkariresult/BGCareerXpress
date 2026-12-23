@@ -15,6 +15,12 @@ MARK = re.compile(r"\(\s*[^\s()]{1,2}\s*\)")
 ANS = re.compile(r"Ans(?:wer)?\s*[.:]?\s*\(\s*([^()]{0,3}?)\s*\)\s*:?|सही\s*उत्तर\s*[:\-]?\s*\(?\s*([A-Da-d])\s*\)?")
 EXP = re.compile(r"(?:व्याख्या|Explanation)\s*[:\-–—]+")
 EXAM = re.compile(r"RRB|Shift|\d{1,2}/\d{1,2}/\d{4}")
+FOOT = re.compile(r"YCT|click here|search on TG|-@", re.I)          # पन्ने के ऊपर-नीचे की छपी पंक्तियाँ
+
+
+def drop_noise(text):
+    """विकल्प/व्याख्या के बीच आई परीक्षा-नाम और पन्ने की पंक्तियाँ हटाएँ (text layer में ये बीच में आ जाती हैं)।"""
+    return "\n".join(ln for ln in text.split("\n") if not (EXAM.search(ln) or FOOT.search(ln)))
 PLAIN = re.compile(r"[A-Za-z][A-Za-z .,\-]{2,}|\d{1,6}")           # बिना हिंदी वाला भरोसेमंद विकल्प
 FORMULA = re.compile(r"[»«#^{}\\=]|\d\s*[x×]\s*\d")                 # OCR घात/सूत्र बिगाड़ देता है
 
@@ -150,14 +156,14 @@ def read_block(number, page, block):
     cut = [m.start() for m in (EXP.search(tail), ANS.search(tail)) if m]
     last_end = marks[3].end() + (min(cut) if cut else len(tail))
     ends = [marks[1].start(), marks[2].start(), marks[3].start(), last_end]
-    q["opts"] = [hindi_only(block[marks[i].end():ends[i]]) for i in range(4)]
+    q["opts"] = [hindi_only(drop_noise(block[marks[i].end():ends[i]])) for i in range(4)]
     em = EXP.search(tail)
     if em:                                    # व्याख्या पहले, Ans. बाद में
         exp = tail[em.end():]
         a2 = ANS.search(exp)
-        q["exp"] = hindi_only(exp[:a2.start()] if a2 else exp)
+        q["exp"] = hindi_only(drop_noise(exp[:a2.start()] if a2 else exp))
     elif am and am.start() >= marks[3].end():  # "Ans. (b) : व्याख्या"
-        q["exp"] = hindi_only(block[am.end():])
+        q["exp"] = hindi_only(drop_noise(block[am.end():]))
     if FORMULA.search(q["exp"]):
         q["exp"] = ""                         # गलत अंक पढ़कर सुनाने से अच्छा व्याख्या न हो
     if not q["q"] or not all(q["opts"]):
