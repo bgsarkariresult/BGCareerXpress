@@ -27,5 +27,14 @@ jobs:
         run: |
           url=$(head -n1 pdfs/1_RRB_General_Knowledge_Hindi.url | tr -d '\r')
           curl -fsSL --retry 5 -o book.pdf "$url"
+      - name: बेहतर हिंदी OCR मॉडल (tessdata_best)
+        continue-on-error: true
+        run: |
+          mkdir -p work/tessdata
+          for l in hin eng; do curl -fsSL --retry 3 -o work/tessdata/$l.traineddata https://github.com/tesseract-ocr/tessdata_best/raw/main/$l.traineddata; done
+          ls -la work/tessdata
       - name: जाँच
-        run: python scripts/apnatest.py book.pdf "${{ github.event.inputs.pages }}"
+        run: |
+          [ -s work/tessdata/hin.traineddata ] && export APNA_TESSDATA=$PWD/work/tessdata
+          echo "tessdata=$APNA_TESSDATA"
+          python scripts/apnatest.py book.pdf "${{ github.event.inputs.pages }}"
