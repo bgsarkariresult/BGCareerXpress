@@ -6,6 +6,9 @@ on:
       pages:
         description: "दिखाने वाले पन्ने, कॉमा से"
         default: "11,12,200"
+      book:
+        description: "pdfs/ की .url फ़ाइल का नाम"
+        default: "2_RRB_General_Knowledge_Hindi.url"
 
 permissions:
   contents: read
@@ -22,8 +25,14 @@ jobs:
       - run: pip install pymupdf
       - name: किताब का PDF
         run: |
-          url=$(head -n1 pdfs/2_RRB_General_Knowledge_Hindi.url | tr -d '\r')
+          url=$(head -n1 "pdfs/${{ github.event.inputs.book }}" | tr -d '\r')
           curl -fsSL --retry 5 -o book.pdf "$url"
+      - name: फ़ॉन्ट और कच्चा टेक्स्ट
+        run: |
+          sudo apt-get install -y -qq poppler-utils >/dev/null
+          pdfinfo book.pdf | grep -E "Pages|Producer|Creator"
+          pdffonts -f 1 -l 60 book.pdf | head -30
+          pdftotext -f 52 -l 52 -layout book.pdf - | head -30 | cut -c1-160
       - name: जाँच
         run: python scripts/apsdv_check.py book.pdf "${{ github.event.inputs.pages }}" 80
       - name: प्रश्न बनने की जाँच (text layer)
