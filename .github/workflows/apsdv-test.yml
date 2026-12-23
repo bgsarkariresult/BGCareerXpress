@@ -26,3 +26,7 @@ jobs:
           curl -fsSL --retry 5 -o book.pdf "$url"
       - name: जाँच
         run: python scripts/apsdv_check.py book.pdf "${{ github.event.inputs.pages }}" 80
+      - name: प्रश्न बनने की जाँच (text layer)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr >/dev/null
+          python scripts/apsdv_text.py book.pdf 11-40

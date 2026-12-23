@@ -25,6 +25,7 @@ from ocr_mcq import (clean_question, crop_letter, dedupe, one_line, read_block, 
                      split_blocks, to_text)
 from parse_quiz import parse  # noqa: E402
 import notify  # noqa: E402
+import apsdv_text  # noqa: E402
 
 EXTRA = 5                  # per_video 25 हो तो एक फ़ाइल में ज़्यादा से ज़्यादा 30
 MAX_PAGES = 80             # एक run में इससे ज़्यादा page नहीं
@@ -92,6 +93,10 @@ def ocr_page(pdf, page, work):
     """ऊपर-नीचे की पट्टी (header/footer) काटकर OCR।"""
     out = work / f"ocr_{page}.txt"
     if not out.exists():
+        layer = apsdv_text.page_text(pdf, page)     # पुराने APS-DV फ़ॉन्ट का text layer साफ़ बदल सके तो OCR नहीं
+        if layer:
+            out.write_text(layer, encoding="utf-8")
+            return layer
         info = sh(["pdfinfo", "-f", str(page), "-l", str(page), str(pdf)])
         w, h = map(float, re.search(r"size:\s*([\d.]+) x ([\d.]+)", info).groups())
         px = 300 / 72

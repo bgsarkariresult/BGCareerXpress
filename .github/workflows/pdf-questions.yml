@@ -69,7 +69,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y tesseract-ocr tesseract-ocr-hin poppler-utils imagemagick
-          pip install pillow
+          pip install pillow pymupdf
 
       - name: पिछला अधूरा काम वापस लाएँ
         if: steps.todo.outputs.run == 'true'
