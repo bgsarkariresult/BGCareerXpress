@@ -188,6 +188,13 @@ def ocr_columns(pdf, page, work):
     return text
 
 
+def answer_for(pdf, page, num):
+    """इस पन्ने के अध्याय में प्रश्न-नंबर का उत्तर (0-3) या None"""
+    kinds, answers = build_index(pdf)
+    a = answers.get((kinds.get(page, ("other", 0))[1], num)) if num else None
+    return "abcd".index(a[0]) if a else None
+
+
 def extract_page(pdf, page, work):
     """एक पन्ना -> (साफ़ प्रश्न, रुके प्रश्न)"""
     kinds, answers = build_index(pdf)

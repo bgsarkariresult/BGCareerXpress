@@ -566,7 +566,20 @@ def extract(pdf, pages, keep, work, gem_key):
         for p in keep:
             g, h = apnatest.extract_page(pdf, p, work)
             good += g
-            held += h
+            if h and any_ai():                      # सिर्फ़ जिन पन्नों पर शक वाले प्रश्न बचे, वहीं AI (तस्वीर से)
+                model = load_config().get("gemini_model", "gemini-flash-latest")
+                ai = [x for x in (from_ai(i, p) for i in ask_gemini(pdf, [p], work, gem_key, model)) if x]
+                print(f"Gemini page {p} (शक वाले {len(h)})", flush=True)
+                for q in h:
+                    m = next((x for x in ai if q["num"] and x["num"] == q["num"] and similar(x["q"], q["q"]) > 0.3), None) \
+                        or next((x for x in ai if similar(x["q"], q["q"]) > 0.6), None)
+                    ans = apnatest.answer_for(pdf, p, (m or {}).get("num") or q["num"]) if m else None
+                    if m and ans is not None:       # प्रश्न-विकल्प AI से, उत्तर किताब के उत्तर-पन्नों से
+                        good.append({**m, "ans": ans, "page": p})
+                    else:
+                        held += [{**q, "doubt": q["doubt"] or "AI भी नहीं पढ़ पाया"}]
+            else:
+                held += h
         return good, held, {}, {}
     texts = {p: ocr_page(pdf, p, work) for p in pages}
     found = [read_block(*b) for b in split_blocks([(p, texts[p]) for p in pages])]
