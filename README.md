@@ -143,3 +143,4 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 - 2026-12-22: README में रिपो का ढाँचा जोड़ा (कोड पढ़कर)।
 - 2026-12-22: PDF से प्रश्न workflow में `pillow` install जोड़ा (इसके बिना page के कॉलम अलग नहीं कटते थे)।
 - 2026-12-22: Groq/OpenRouter को सिर्फ़ text वाला अनुरोध अब string में जाता है, और तस्वीर वाले काम से `gpt-oss` मॉडल हटाए (`messages[0].content must be a string` error)।
+- 2026-12-23: OCR जाँच (`ocr-test.yml`, `scripts/ocr_compare.py`, `scripts/lipi_try.py`, सिर्फ़ जाँच के लिए): RRB की बड़ी PDF में टेक्स्ट की परत है पर फ़ॉन्ट पुराना `APS-DV-Priyanka` है (कॉपी करने पर उलटे-पुलटे अक्षर; अंग्रेज़ी, अंक, (a)(b)(c)(d), परीक्षा-नाम सही निकलते हैं)। Tesseract हिंदी (hin) इस किताब पर कमज़ोर; PaddleOCR और Surya इस runner पर नहीं चले; `lipi-aparsoft` के chanakya/krutidev दोनों इस फ़ॉन्ट पर बेकार निकले। आगे का रास्ता: APS-DV का अपना बदलाव-नक्शा बनाना (तय नहीं हुआ)।
