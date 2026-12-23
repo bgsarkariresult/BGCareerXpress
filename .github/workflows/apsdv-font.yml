@@ -1,0 +1,37 @@
+name: APS-DV फ़ॉन्ट निकालो (जाँच)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: "PDF पन्ने, कॉमा से"
+        default: "11,12"
+
+permissions:
+  contents: write
+
+jobs:
+  font:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pymupdf fonttools freetype-py pillow
+      - name: किताब का PDF
+        run: |
+          url=$(head -n1 pdfs/2_RRB_General_Knowledge_Hindi.url | tr -d '\r')
+          curl -fsSL --retry 5 -o book.pdf "$url"
+      - name: फ़ॉन्ट और चित्र
+        run: python scripts/apsdv_font.py book.pdf work/apsdv "${{ github.event.inputs.pages }}"
+      - name: नतीजा अलग branch में रखो
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout --orphan apsdv-work
+          git rm -rf . -q || true
+          git add -f work/apsdv
+          git commit -q -m "APS-DV जाँच के नतीजे"
+          git push -f origin apsdv-work
