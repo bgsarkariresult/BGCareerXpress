@@ -128,6 +128,15 @@
     ['eX', '\u094B\u0902' + MARK_REPH] // ों + reph [VERIFIED: Je<eeX -> वर्षों, keâceeX -> कर्मों, OeceeX -> धर्मों]
   ];
 
+
+  // ── असली PDF (RRB GK) की जाँच से जोड़े गए नियम ──
+  MULTI_CHAR_RULES.push(
+    ['heâ', '\u092B'],            // फ  [VERIFIED: heâmeueeW -> फसलों, efJeheâuelee -> विफलता]
+    ['eq', MARK_SHORT_I],         // ि (बोल्ड रूप) [VERIFIED: eqmLele -> स्थित]
+    ['@b', '\u0901'],             // ँ  [VERIFIED: Deeke=âefleÙee@b -> आकृतियाँ]
+    ['x', '\u0947' + MARK_REPH]   // े + र् [VERIFIED: meJex#eCe -> सर्वेक्षण, keâevexefueÙeve -> कार्नेलियन]
+  );
+
   // Sort strictly by legacy key length descending so longest match wins
   MULTI_CHAR_RULES.sort(function (a, b) {
     return b[0].length - a[0].length;
@@ -138,6 +147,22 @@
    * Any character not listed here passes through unchanged (digits, spaces, punctuation, Latin).
    */
   var SINGLE_CHAR_MAP = {
+
+    // ── असली PDF जाँच से जोड़े (नीचे के उदाहरण PDF के शब्द) ──
+    'f': MARK_SHORT_I,       // ि (span की शुरुआत में 'e' गुम) [VERIFIED: fmebOeg -> सिंधु]
+    'd': '\u094D',           // ् [VERIFIED: meved -> सन्]
+    '@': '\u0949',           // ॉ [VERIFIED: pee@ve -> जॉन, }e@[& -> लॉर्ड]
+    '|': MARK_REPH,          // र् [VERIFIED: Jee|Cele -> वर्णित]
+    'Å': '\u0926\u094D\u092F', // द्य [VERIFIED: ÙeÅeefhe -> यद्यपि]
+    '§': '\u0936\u094D\u091A', // श्च [VERIFIED: efveef§ele -> निश्चित]
+    '\u00AD': '\u0937\u094D\u091F', // ष्ट [VERIFIED: efJeefMe­ -> विशिष्ट]
+    '‰': '\u0937\u094D\u0920', // ष्ठ [VERIFIED: Øeefleef‰le -> प्रतिष्ठित]
+    'ò': '\u0924\u094D\u0924\u094D', // त्त् [VERIFIED: leòJeeLe& -> तत्त्वार्थ]
+    'ë': '\u0936\u094D',     // श् [VERIFIED: ëe=bieej -> शृंगार]
+    'ø': '\u092B\u094D\u0930', // फ्र [VERIFIED: øesâmkeâes -> फ्रेस्को]
+    'ù': '\u0939\u0943',     // हृ [VERIFIED: ùoÙe -> हृदय]
+    'â': '',                 // बचा हुआ जोड़-चिह्न हटाओ (क/फ के पूरे रूप में पहले ही शामिल)
+
     // ── Independent Vowels ──
     'F': '\u0907',  // इ  [VERIFIED: Fefleneme -> इतिहास]
     'G': '\u0909',  // उ  [INFERRED]
@@ -326,6 +351,9 @@
     out = out.replace(REPH_RE, '\u0930\u094D$1');
     // Clean up any stray unmatched reph markers
     out = out.split(MARK_REPH).join('\u0930\u094D');
+
+    out = out.split('\u093E\u0949').join('\u0949');
+    out = out.replace(/\u093E\u0949/g, '\u0949');
 
     // Step 4: Normalize combined vowel matras
     out = out
