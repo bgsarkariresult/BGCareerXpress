@@ -26,6 +26,7 @@ from ocr_mcq import (clean_question, crop_letter, dedupe, one_line, read_block, 
 from parse_quiz import parse  # noqa: E402
 import notify  # noqa: E402
 import apsdv_text  # noqa: E402
+import apnatest  # noqa: E402
 
 EXTRA = 5                  # per_video 25 हो तो एक फ़ाइल में ज़्यादा से ज़्यादा 30
 MAX_PAGES = 80             # एक run में इससे ज़्यादा page नहीं
@@ -560,6 +561,13 @@ def write_review(slug, held):
 
 def extract(pdf, pages, keep, work, gem_key):
     """pages पढ़ें; keep वाले pages से शुरू होने वाले प्रश्न -> (साफ़, रुके, AI चाहिए वाले, AI के जवाब)"""
+    if apnatest.is_apnatest(pdf):                   # ApnaTest किताब: प्रश्न एक जगह, उत्तर आगे के पन्नों में
+        good, held = [], []
+        for p in keep:
+            g, h = apnatest.extract_page(pdf, p, work)
+            good += g
+            held += h
+        return good, held, {}, {}
     texts = {p: ocr_page(pdf, p, work) for p in pages}
     found = [read_block(*b) for b in split_blocks([(p, texts[p]) for p in pages])]
     want = {p: v for p, v in plan_ai(pages, texts, found).items() if p in keep}

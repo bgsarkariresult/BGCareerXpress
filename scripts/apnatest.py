@@ -110,6 +110,50 @@ def layer_info(pdf, page):
     return cols, tags
 
 
+DEVD = str.maketrans("०१२३४५६७८९", "0123456789")
+QLINE = re.compile(r"(?m)^([^\w\n]{0,3})(\d{1,4})(\s*\.\s)")
+
+
+def strip1(x):
+    return str(x).replace("1", "")
+
+
+def layer_tokens(pdf, page):
+    """text layer के सारे अंक-शब्द, कॉलम-वार और ऊपर से नीचे, बाएँ से दाएँ"""
+    pg = _open(pdf)[page - 1]
+    W = pg.rect.width
+    out = {0: [], 1: []}
+    for x0, y0, t in sorted(_lines(pg), key=lambda r: (r[0] >= W / 2, round(r[1] / 3), r[0])):
+        out[1 if x0 >= W / 2 else 0] += re.findall(r"(?<![\d.])\d{2,4}(?![\d])", t)
+    return out
+
+
+def fix_digits(text, nums, tokens):
+    """OCR अंक सुधारें: देवनागरी अंक -> ASCII; प्रश्न-नंबर और साल (1931 -> 93 जैसे गिरे '1') text layer से मिलाकर"""
+    text = text.translate(DEVD)
+    j = 0
+
+    def qfix(m):
+        nonlocal j
+        for k in range(j, len(nums)):
+            if strip1(nums[k]) == strip1(m.group(2)):
+                j = k + 1
+                return f"{m.group(1)}{nums[k]}{m.group(3)}"
+        return m.group(0)
+    text = QLINE.sub(qfix, text)
+    pos = 0
+
+    def dfix(m):
+        nonlocal pos
+        t = m.group(0)
+        for k in range(pos, min(pos + 12, len(tokens))):
+            if strip1(tokens[k]) == strip1(t) and len(t) >= 2:
+                pos = k + 1
+                return tokens[k]
+        return t
+    return re.sub(r"(?<![\d.])\d{2,4}(?!\d)", dfix, text)
+
+
 def ocr_columns(pdf, page, work):
     out = work / f"apna_{page}.txt"
     if out.exists():
@@ -136,8 +180,10 @@ def ocr_columns(pdf, page, work):
         crop = work / f"apna_{page}_{k}.png"
         sh(["convert", str(base) + ".png", "-crop", f"{half}x+{x}+0", "+repage", str(crop)])
         texts.append(sh(["tesseract", str(crop), "-", "-l", "hin+eng", "--psm", "4"] + tess))
+    cols, _ = layer_info(pdf, page)
+    toks = layer_tokens(pdf, page)
+    texts = [fix_digits(TAG_LINE.sub("", t), cols.get(k, []), toks.get(k, [])) for k, t in enumerate(texts)]
     text = "\x0c".join(texts)
-    text = TAG_LINE.sub("", text)
     out.write_text(text, encoding="utf-8")
     return text
 
