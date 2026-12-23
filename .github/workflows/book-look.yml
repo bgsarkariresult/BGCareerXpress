@@ -1,0 +1,42 @@
+name: किताब के पन्ने देखो (जाँच)
+
+on:
+  workflow_dispatch:
+    inputs:
+      book:
+        description: "pdfs/ की .url फ़ाइल"
+        default: "1_RRB_General_Knowledge_Hindi.url"
+      pages:
+        description: "पन्ने, कॉमा से"
+        default: "52,53,300"
+
+permissions:
+  contents: write
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -qq poppler-utils >/dev/null
+      - name: PDF
+        run: |
+          url=$(head -n1 "pdfs/${{ github.event.inputs.book }}" | tr -d '\r')
+          curl -fsSL --retry 5 -o book.pdf "$url"
+      - name: पन्ने
+        run: |
+          mkdir -p work/look
+          for p in $(echo "${{ github.event.inputs.pages }}" | tr ',' ' '); do
+            pdftoppm -f $p -l $p -r 70 -png -singlefile book.pdf work/look/p$p
+            pdftotext -f $p -l $p -layout book.pdf work/look/p$p.txt
+          done
+      - name: अलग branch में रखो
+        run: |
+          git config user.name github-actions
+          git config user.email actions@users.noreply.github.com
+          git checkout --orphan look-work
+          git rm -rf . -q || true
+          git add -f work/look
+          git commit -q -m "पन्ने"
+          git push -f origin look-work
