@@ -35,6 +35,12 @@ jobs:
           url=$(head -n1 pdfs/2_RRB_General_Knowledge_Hindi.url | tr -d '\r')
           curl -fsSL --retry 5 -o book.pdf "$url"
           ls -la book.pdf
+      - name: lipi (पुराना फ़ॉन्ट -> Unicode)
+        continue-on-error: true
+        run: |
+          pip install lipi-aparsoft
+          python scripts/lipi_try.py book.pdf 11
+
       - name: फ़ॉन्ट की जाँच
         run: |
           pdffonts -f 1 -l 40 book.pdf | head -40
