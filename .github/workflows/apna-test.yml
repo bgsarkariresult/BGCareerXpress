@@ -1,0 +1,31 @@
+name: ApnaTest किताब की जाँच
+
+on:
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: "पन्ने, कॉमा से"
+        default: "3,52,100,200"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-hin poppler-utils imagemagick >/dev/null
+          pip install pymupdf pillow
+      - name: PDF
+        run: |
+          url=$(head -n1 pdfs/1_RRB_General_Knowledge_Hindi.url | tr -d '\r')
+          curl -fsSL --retry 5 -o book.pdf "$url"
+      - name: जाँच
+        run: python scripts/apnatest.py book.pdf "${{ github.event.inputs.pages }}"

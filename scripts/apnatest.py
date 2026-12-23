@@ -1,0 +1,153 @@
+"""ApnaTest वाली किताब (प्रश्न एक हिस्से में, उत्तर/व्याख्या अध्याय के आगे के पन्नों में) का पढ़ने वाला।
+
+प्रश्न: पन्ने की तस्वीर से, कॉलम अलग-अलग काटकर OCR (text layer में मात्राएँ टूटी हैं)।
+उत्तर: उत्तर वाले पन्नों की text layer से ("64. (b)" जैसे शीर्षक; अक्षर ASCII हैं इसलिए सही पढ़े जाते हैं)।
+"""
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from common import sh  # noqa: E402
+from ocr_mcq import read_block, split_blocks  # noqa: E402
+
+SOL_HEAD = re.compile(r"^\s*(\d{1,4})\s*\.\s*\(\s*([a-dA-D])\s*\)")
+OPT_LINE = re.compile(r"^\s*\(\s*[a-dA-D]\s*\)")
+TAG_LINE = re.compile(r"NTPC\s*U\s*G[^\n]*|शिफ्ट\s*\d[^\n]*")
+_cache = {}
+
+
+def _open(pdf):
+    import fitz
+    if str(pdf) not in _cache:
+        _cache[str(pdf)] = fitz.open(str(pdf))
+    return _cache[str(pdf)]
+
+
+def is_apnatest(pdf):
+    try:
+        t = _open(pdf)[0].get_text() + _open(pdf)[1].get_text()
+        return "APNATEST" in t.upper()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _lines(page):
+    """पन्ने की पंक्तियाँ (text layer), ऊपर-नीचे की पट्टी छोड़कर -> [(x0, y0, text)]"""
+    H = page.rect.height
+    out = []
+    for b in page.get_text("dict")["blocks"]:
+        for ln in b.get("lines", []):
+            x0, y0, x1, y1 = ln["bbox"]
+            if y1 < H * 0.06 or y0 > H * 0.94:
+                continue
+            out.append((x0, y0, "".join(s["text"] for s in ln["spans"])))
+    return out
+
+
+def chapter_of(page):
+    H = page.rect.height
+    head = " ".join(s["text"] for b in page.get_text("dict")["blocks"] for ln in b.get("lines", [])
+                    for s in ln["spans"] if ln["bbox"][3] < H * 0.06)
+    m = re.search(r"(?<!\d)(\d{1,2})(?!\d)", head)
+    return int(m.group(1)) if m else 0
+
+
+def build_index(pdf):
+    """हर पन्ने का (अध्याय, प्रकार) और उत्तरों का नक्शा {(अध्याय, नंबर): (अक्षर, पन्ना)}"""
+    key = ("idx", str(pdf))
+    if key in _cache:
+        return _cache[key]
+    doc = _open(pdf)
+    kinds, answers = {}, {}
+    for i in range(len(doc)):
+        pg = doc[i]
+        ch = chapter_of(pg)
+        heads = []
+        opts = 0
+        for _, _, t in _lines(pg):
+            m = SOL_HEAD.match(t)
+            if m:
+                heads.append((int(m.group(1)), m.group(2).lower()))
+            elif OPT_LINE.match(t):
+                opts += 1
+        if len(heads) >= 2:
+            kinds[i + 1] = ("sol", ch)
+            for n, letter in heads:
+                answers.setdefault((ch, n), (letter, i + 1))
+        elif opts >= 4:
+            kinds[i + 1] = ("q", ch)
+        else:
+            kinds[i + 1] = ("other", ch)
+    _cache[key] = (kinds, answers)
+    return _cache[key]
+
+
+def ocr_columns(pdf, page, work):
+    out = work / f"apna_{page}.txt"
+    if out.exists():
+        return out.read_text(encoding="utf-8")
+    info = sh(["pdfinfo", "-f", str(page), "-l", str(page), str(pdf)])
+    w, h = map(float, re.search(r"size:\s*([\d.]+) x ([\d.]+)", info).groups())
+    px = 250 / 72
+    base = work / f"apna_{page}"
+    sh(["pdftoppm", "-f", str(page), "-l", str(page), "-r", "250", "-png", "-singlefile",
+        "-x", "0", "-y", str(int(h * px * 0.06)), "-W", str(int(w * px)), "-H", str(int(h * px * 0.88)),
+        str(pdf), str(base)])
+    full = int(w * px)
+    half = full // 2
+    texts = []
+    for k, x in enumerate((0, half)):
+        crop = work / f"apna_{page}_{k}.png"
+        sh(["convert", str(base) + ".png", "-crop", f"{half}x+{x}+0", "+repage", str(crop)])
+        texts.append(sh(["tesseract", str(crop), "-", "-l", "hin+eng", "--psm", "4"]))
+    text = "\n".join(texts)
+    text = TAG_LINE.sub("", text)
+    out.write_text(text, encoding="utf-8")
+    return text
+
+
+def extract_page(pdf, page, work):
+    """एक पन्ना -> (साफ़ प्रश्न, रुके प्रश्न)"""
+    kinds, answers = build_index(pdf)
+    kind, ch = kinds.get(page, ("other", 0))
+    if kind != "q":
+        return [], []
+    text = ocr_columns(pdf, page, work)
+    qs = [read_block(*b) for b in split_blocks([(page, text)])]
+    good, held = [], []
+    for q in qs:
+        a = answers.get((ch, q["num"])) if q["num"] else None
+        if a:
+            q["ans"] = "abcd".index(a[0])
+        if q["doubt"]:
+            held.append(q)
+        elif q["ans"] is None:
+            held.append({**q, "doubt": "उत्तर वाले पन्नों में नहीं मिला"})
+        else:
+            good.append(q)
+    return good, held
+
+
+if __name__ == "__main__":
+    import json
+    from collections import Counter
+    pdf, pages = sys.argv[1], [int(x) for x in sys.argv[2].split(",")]
+    work = Path("work/apna")
+    work.mkdir(parents=True, exist_ok=True)
+    kinds, answers = build_index(pdf)
+    print("पन्नों के प्रकार:", Counter(k for k, _ in kinds.values()), "| उत्तर मिले:", len(answers))
+    per = Counter(ch for (ch, _n) in answers)
+    print("अध्यायवार उत्तर:", sorted(per.items()))
+    qp = sorted(p for p, (k, _) in kinds.items() if k == "q")
+    print("प्रश्न-पन्ने:", len(qp), qp[:5], "...", qp[-3:])
+    tot_good = tot_held = 0
+    for p in pages:
+        good, held = extract_page(pdf, p, work)
+        tot_good += len(good)
+        tot_held += len(held)
+        print(f"\n===== पन्ना {p} ({kinds.get(p)}): साफ़ {len(good)}, रुके {len(held)} =====")
+        for q in good[:3] + held[:2]:
+            print(json.dumps(q, ensure_ascii=False)[:420])
+    print("\nकुल: साफ़", tot_good, "रुके", tot_held)
