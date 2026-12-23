@@ -35,7 +35,14 @@ jobs:
           url=$(head -n1 pdfs/2_RRB_General_Knowledge_Hindi.url | tr -d '\r')
           curl -fsSL --retry 5 -o book.pdf "$url"
           ls -la book.pdf
+      - name: फ़ॉन्ट की जाँच
+        run: |
+          pdffonts -f 1 -l 40 book.pdf | head -40
+          pdfinfo book.pdf | head -12
+          pdftotext -f 11 -l 11 -layout book.pdf - | head -40 | cut -c1-200
+
       - name: तुलना
+        if: false
         run: python scripts/ocr_compare.py book.pdf "${{ github.event.inputs.pages }}" work/ocr
       - uses: actions/upload-artifact@v4
         if: always()
