@@ -17,8 +17,13 @@ def render(pdf, page, out, dpi):
     return Path(f"{out}.png")
 
 
-def tess(img, lang="hin"):
-    return subprocess.run(["tesseract", str(img), "-", "-l", lang, "--psm", "4"], capture_output=True, text=True).stdout
+def tess(img, lang="hin", psm="4"):
+    return subprocess.run(["tesseract", str(img), "-", "-l", lang, "--psm", psm], capture_output=True, text=True).stdout
+
+
+def pdftext(pdf, page):
+    return subprocess.run(["pdftotext", "-f", str(page), "-l", str(page), "-layout", str(pdf), "-"],
+                          capture_output=True, text=True).stdout
 
 
 def columns(png):
@@ -41,7 +46,7 @@ def paddle(img):
     from paddleocr import PaddleOCR
     if _paddle is None:
         _paddle = PaddleOCR(lang="hi", use_doc_orientation_classify=False, use_doc_unwarping=False,
-                            use_textline_orientation=False)
+                            use_textline_orientation=False, enable_mkldnn=False)
     res = _paddle.predict(str(img))
     lines = []
     for r in res:
@@ -52,7 +57,9 @@ def paddle(img):
 
 def surya(img, work):
     outd = Path(work) / ("surya_" + img.stem)
-    subprocess.run(["surya_ocr", str(img), "--output_dir", str(outd)], check=True, capture_output=True, text=True)
+    r = subprocess.run(["surya_ocr", str(img), "--output_dir", str(outd)], capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError((r.stderr or r.stdout)[-400:])
     import json
     data = next(iter(json.loads(next(outd.rglob("results.json")).read_text(encoding="utf-8")).values()))
     return "\n".join(l["text"] for page in data for l in page["text_lines"])
@@ -64,8 +71,11 @@ def main():
     for pg in pages:
         png = render(pdf, pg, out / f"p{pg}", 200)
         cols = columns(png)
-        for name, fn in (("tesseract_full", lambda: tess(png)),
-                         ("tesseract_cols", lambda: "\n=====\n".join(tess(c) for c in cols)),
+        png3 = render(pdf, pg, out / f"p{pg}x3", 300)
+        cols3 = columns(png3)
+        for name, fn in (("pdf_text_layer", lambda: pdftext(pdf, pg)),
+                         ("tess_hin_eng_cols_200", lambda: "\n=====\n".join(tess(c, "hin+eng") for c in cols)),
+                         ("tess_hin_eng_cols_300", lambda: "\n=====\n".join(tess(c, "hin+eng") for c in cols3)),
                          ("paddle_cols", lambda: "\n=====\n".join(paddle(c) for c in cols)),
                          ("surya_cols", lambda: "\n=====\n".join(surya(c, out) for c in cols))):
             t0 = time.time()
@@ -75,7 +85,7 @@ def main():
                 text = f"[ERROR] {type(e).__name__}: {str(e)[:300]}"
             (out / f"p{pg}_{name}.txt").write_text(text, encoding="utf-8")
             print(f"== page {pg} | {name} | {time.time() - t0:.0f}s | {len(text)} अक्षर", flush=True)
-            print(text[:700], flush=True)
+            print(text[:1100], flush=True)
 
 
 if __name__ == "__main__":
