@@ -20,6 +20,13 @@
 - public करना हो: `config.json` में `"auto_privacy": "public"`
 - समय बदलना हो: `.github/workflows/auto-quiz.yml` की `cron` लाइनें (UTC में)
 
+## साप्ताहिक मैराथन क्लास
+हर रविवार रात 2 बजे (IST) पिछले 7 दिन के `done/` से 100 प्रश्नों का एक लंबा वीडियो बनता है और 11:00 बजे public होता है। हाथ से: **Actions → साप्ताहिक मैराथन → Run workflow** (गिनती बदल सकते हैं)। AI नहीं लगता, Telegram पर पोल नहीं जाते। चुने हुए प्रश्न `marathon/` में रहते हैं।
+
+## Practice website (offline भी)
+https://bgsarkariresult.github.io/BGCareerXpress/practice/
+एक बार net से खोलें, फिर browser के menu से **Add to Home screen / Install app** करें; उसके बाद बिना net के चलती है। नए प्रश्न net पर खोलने पर अपने-आप आते हैं। प्रश्न deploy के समय `done/` से बनते हैं (`scripts/quiz_bank.py`)।
+
 ## PDF से प्रश्न अपने-आप
 **सबसे आसान:** `pdfs/` folder खोलें → **Add file → Upload files** → PDF डालें → **Commit changes**। काम अपने-आप शुरू होगा; फ़ाइल का नाम शीर्षक बनेगा।
 एक बार में सिर्फ़ **25-30 प्रश्न** की एक फ़ाइल बनती है। कतार खाली होने पर अगली अपने-आप बनती है (दिन में 4 बार जाँच); तुरंत चाहिए तो **Run workflow** दबाएँ, बॉक्स खाली छोड़कर।
@@ -155,3 +162,4 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 - 2026-12-24: Title Doctor जोड़ा।
 - 2026-12-24: Gemini मॉडल का नया क्रम: `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-3.6-flash`। PDF के काम में क्रम `config.json` के `gemini_models` में (पहले `gemini-flash-latest`), Title Doctor में `GEMINI_MODELS`। एक मॉडल सारी keys पर, फिर अगला। तस्वीर से हिंदी पढ़ने में lite की गुणवत्ता असली PDF पर अभी जाँची नहीं; कमज़ोर लगे तो `gemini-3.6-flash` को सबसे आगे रखें।
 - 2026-12-24: Groq को एक अनुरोध में ज़्यादा से ज़्यादा 3 तस्वीर; ज़्यादा हों तो page पूरे रखकर कई अनुरोधों में (`Too many images provided` error)।
+- 2026-12-24: साप्ताहिक मैराथन (`marathon.yml`) और offline practice website (`practice/`) जोड़ी; दोनों `scripts/quiz_bank.py` से `done/` के प्रश्न लेते हैं।

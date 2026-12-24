@@ -161,8 +161,9 @@ def run():
     print("✅ अपलोड हो गया:", url, flush=True)
     try:  # Telegram क्वीज़ के लिए वीडियो + सवाल की सूची (पब्लिक होने पर tg-quiz.yml भेजेगा)
         from datetime import datetime, timezone
-        tg_quiz.add(url, m["title"], slot.astimezone(timezone.utc) if slot else datetime.now(timezone.utc),
-                    load_json(work / "parsed.json")["questions"])
+        if not os.environ.get("NO_TG_QUIZ"):      # मैराथन के 100 पोल group में न भरें
+            tg_quiz.add(url, m["title"], slot.astimezone(timezone.utc) if slot else datetime.now(timezone.utc),
+                        load_json(work / "parsed.json")["questions"])
     except Exception as e:  # noqa: BLE001  इससे अपलोड कभी न रुके
         print("tg_queue में नहीं जुड़ा:", e)
     notify.edit(mid, f"⬆️ अपलोड पूरा\n{notify.bar(100, 100)}%")

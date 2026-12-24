@@ -3,3 +3,4 @@ out/
 __pycache__/
 models/
 quiz.txt
+practice/data.json

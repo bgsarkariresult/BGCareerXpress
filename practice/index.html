@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a1a3c">
+<title>BG CareerXpress Practice</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+@font-face{font-family:B;font-weight:500;src:url(../assets/fonts/baloo-2-devanagari-500-normal.woff2) format("woff2")}
+@font-face{font-family:B;font-weight:800;src:url(../assets/fonts/baloo-2-devanagari-800-normal.woff2) format("woff2")}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;font:500 17px/1.6 B,'Noto Sans Devanagari',system-ui,sans-serif;background:#0a1a3c;color:#fff}
+main{max-width:600px;margin:0 auto}
+h1{font-size:22px;font-weight:800;margin:0 0 4px;color:#ffd166}
+label{display:block;margin:14px 0 4px}
+select,button{font:inherit;width:100%;padding:12px 14px;border-radius:10px;border:2px solid #2b4480;background:#14295a;color:#fff;margin-top:8px;text-align:left;cursor:pointer}
+button.go{background:#ffb703;border-color:#ffb703;color:#1b1b1b;font-weight:800;text-align:center}
+button.ok{background:#127a3a;border-color:#3ddc84}
+button.no{background:#8f1d1d;border-color:#ff6b6b}
+button:disabled{opacity:1;cursor:default}
+.muted{color:#b9c6e8;font-size:14px}
+.exp{margin-top:14px;padding:12px;border-radius:10px;background:#14295a}
+</style>
+</head>
+<body>
+<main>
+<h1>BG CareerXpress Practice</h1>
+<div id="app">प्रश्न लोड हो रहे हैं…</div>
+<p class="muted" id="status"></p>
+</main>
+<script>
+const app = document.getElementById('app');
+const status = document.getElementById('status');
+let books = [], quiz = [], at = 0, score = 0, wrong = [];
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function select(label, options) {
+  const s = el('select');
+  options.forEach(([v, t]) => { const o = el('option', t); o.value = v; s.append(o); });
+  app.append(el('label', label), s);
+  return s;
+}
+function button(text, cls, fn) {
+  const b = el('button', text, cls);
+  b.onclick = fn;
+  app.append(b);
+  return b;
+}
+function home() {
+  app.textContent = '';
+  const total = books.reduce((n, b) => n + b.q.length, 0);
+  app.append(el('p', 'कुल ' + total + ' प्रश्न', 'muted'));
+  const book = select('किताब', [['all', 'सभी किताबें']].concat(books.map((b, i) => [i, b.name + ' (' + b.q.length + ')'])));
+  const count = select('कितने प्रश्न', [[25, '25'], [10, '10'], [50, '50'], [100, '100']]);
+  button('टेस्ट शुरू करें', 'go', () => {
+    const pool = book.value === 'all' ? books.flatMap(b => b.q) : books[book.value].q;
+    start(shuffle(pool.slice()).slice(0, Number(count.value)));
+  });
+}
+function start(list) { quiz = list; at = 0; score = 0; wrong = []; show(); }
+function show() {
+  const item = quiz[at], [q, opts, ans, exp, head] = item;
+  app.textContent = '';
+  app.append(el('p', 'प्रश्न ' + (at + 1) + ' / ' + quiz.length + ' · सही ' + score, 'muted'));
+  if (head) app.append(el('p', head, 'muted'));
+  app.append(el('p', q));
+  const buttons = opts.map((o, i) => button('(' + 'abcd'[i] + ') ' + o, '', () => {
+    buttons.forEach(b => b.disabled = true);
+    buttons[ans].className = 'ok';
+    if (i === ans) score++; else { buttons[i].className = 'no'; wrong.push(item); }
+    if (exp) app.append(el('div', 'व्याख्या: ' + exp, 'exp'));
+    button(at + 1 < quiz.length ? 'अगला प्रश्न' : 'नतीजा देखें', 'go', () => {
+      at++;
+      at < quiz.length ? show() : result();
+      scrollTo(0, 0);
+    });
+  }));
+  button('टेस्ट छोड़ें', '', home);
+}
+function result() {
+  app.textContent = '';
+  app.append(el('h1', 'आपका score: ' + score + ' / ' + quiz.length));
+  if (wrong.length) button('गलत वाले ' + wrong.length + ' प्रश्न दोबारा', 'go', () => start(shuffle(wrong.slice())));
+  button('नया टेस्ट', wrong.length ? '' : 'go', home);
+}
+async function load() {
+  if ('serviceWorker' in navigator) {
+    await navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.ready.then(() => { status.textContent = '✅ अब बिना net के भी चलेगा।'; });
+  }
+  try {
+    books = await (await fetch('data.json')).json();
+    home();
+  } catch (e) {
+    app.textContent = 'प्रश्न लोड नहीं हुए। पहली बार internet चालू करके खोलें।';
+  }
+}
+load();
+</script>
+</body>
+</html>
