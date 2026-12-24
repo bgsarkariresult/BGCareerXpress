@@ -64,18 +64,23 @@ function home() {
   app.textContent = '';
   const total = books.reduce((n, b) => n + b.q.length, 0);
   app.append(el('p', 'कुल ' + total + ' प्रश्न', 'muted'));
-  const book = select('किताब', [['all', 'सभी किताबें']].concat(books.map((b, i) => [i, b.name + ' (' + b.q.length + ')'])));
+  const book = select('किताब', [['all', 'सभी किताबें'], ['imp', '⭐ Most Important (बार-बार आए)']].concat(books.map((b, i) => [i, b.name + ' (' + b.q.length + ')'])));
   const count = select('कितने प्रश्न', [[25, '25'], [10, '10'], [50, '50'], [100, '100']]);
   button('टेस्ट शुरू करें', 'go', () => {
-    const pool = book.value === 'all' ? books.flatMap(b => b.q) : books[book.value].q;
+    const every = books.flatMap(b => b.q);
+    // Most Important में हर प्रश्न एक बार, ताकि एक test में वही प्रश्न दो बार न आए
+    const pool = book.value === 'all' ? every
+      : book.value === 'imp' ? [...new Map(every.filter(x => x[5]).map(x => [x[0], x])).values()]
+      : books[book.value].q;
     start(shuffle(pool.slice()).slice(0, Number(count.value)));
   });
 }
 function start(list) { quiz = list; at = 0; score = 0; wrong = []; show(); }
 function show() {
-  const item = quiz[at], [q, opts, ans, exp, head] = item;
+  const item = quiz[at], [q, opts, ans, exp, head, imp] = item;
   app.textContent = '';
   app.append(el('p', 'प्रश्न ' + (at + 1) + ' / ' + quiz.length + ' · सही ' + score, 'muted'));
+  if (imp) app.append(el('p', '⭐ Most Important', 'muted'));
   if (head) app.append(el('p', head, 'muted'));
   app.append(el('p', q));
   const buttons = opts.map((o, i) => button('(' + 'abcd'[i] + ') ' + o, '', () => {

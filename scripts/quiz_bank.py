@@ -22,8 +22,8 @@ MIN_MARATHON = 20
 
 
 def collect(since=None, done=None):
-    """{किताब: [प्रश्न]} — दोहराए प्रश्न एक बार। since = इस दिन (YYYYMMDD) से बनी फ़ाइलें।"""
-    books, seen = {}, set()
+    """{किताब: [प्रश्न]} — कुछ नहीं हटता; एक से ज़्यादा बार आए प्रश्न पर imp=True। since = इस दिन (YYYYMMDD) से बनी फ़ाइलें।"""
+    books, seen = {}, {}
     for f in sorted((done or ROOT / "done").glob("*.txt")):
         if since and f.name[:8] < since:
             continue
@@ -31,15 +31,17 @@ def collect(since=None, done=None):
         book = PART.sub("", title).strip() or "सामान्य ज्ञान"
         for q in qs:
             key = re.sub(r"\W+", "", q["q"] + "".join(sorted(q["opts"]))).lower()
-            if key not in seen:
-                seen.add(key)
-                books.setdefault(book, []).append(q)
+            seen.setdefault(key, []).append(q)
+            books.setdefault(book, []).append(q)
+    for copies in seen.values():
+        for q in copies:
+            q["imp"] = len(copies) > 1
     return books
 
 
 def site():
     books = collect()
-    data = [{"name": name, "q": [[q["q"], q["opts"], q["ans"], q["exp"], q["head"]] for q in qs]}
+    data = [{"name": name, "q": [[q["q"], q["opts"], q["ans"], q["exp"], q["head"], int(q["imp"])] for q in qs]}
             for name, qs in books.items()]
     out = ROOT / "practice" / "data.json"
     out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -59,10 +61,13 @@ def to_text(title, qs):
 
 
 def mix(books, count, seed):
-    """हर किताब से बारी-बारी, ताकि एक ही किताब न भर जाए।"""
+    """बार-बार आए (imp) प्रश्न पहले, फिर हर किताब से बारी-बारी।"""
     rnd = random.Random(seed)
     piles = [rnd.sample(qs, len(qs)) for _, qs in sorted(books.items())]
-    out = []
+    # एक ही वीडियो में वही प्रश्न दो बार न बोले जाएँ
+    out = list({(q.get("q"), str(q.get("opts"))) if q.get("imp") else id(q): q
+                for p in piles for q in p if q.get("imp")}.values())[:count]
+    piles = [[q for q in p if not q.get("imp")] for p in piles]
     while len(out) < count and any(piles):
         for p in piles:
             if p and len(out) < count:

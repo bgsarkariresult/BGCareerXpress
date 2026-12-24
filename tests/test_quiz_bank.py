@@ -13,6 +13,14 @@ def test_marathon_text_round_trips_every_done_question():
     assert strip(back) == strip(qs)
 
 
+def test_repeated_questions_are_kept_and_marked(tmp_path):
+    q = "1. भारत की राजधानी?\n(a) दिल्ली\n(b) मुंबई\n(c) पुणे\n(d) गोवा\nसही उत्तर: (a)\n"
+    for name in ("a.txt", "b.txt"):
+        (tmp_path / name).write_text("GK\n" + q, encoding="utf-8")
+    got = quiz_bank.collect(done=tmp_path)["GK"]
+    assert [x["imp"] for x in got] == [True, True]
+
+
 def test_mix_takes_from_every_book():
     books = {"a": [{"n": i} for i in range(50)], "b": [{"n": 100 + i} for i in range(3)]}
     got = quiz_bank.mix(books, 10, "x")
