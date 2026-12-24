@@ -27,6 +27,7 @@ from parse_quiz import parse  # noqa: E402
 import notify  # noqa: E402
 import apsdv_text  # noqa: E402
 import apnatest  # noqa: E402
+import imgdeck  # noqa: E402
 
 EXTRA = 5                  # per_video 25 हो तो एक फ़ाइल में ज़्यादा से ज़्यादा 30
 MAX_PAGES = 80             # एक run में इससे ज़्यादा page नहीं
@@ -561,6 +562,22 @@ def write_review(slug, held):
 
 def extract(pdf, pages, keep, work, gem_key):
     """pages पढ़ें; keep वाले pages से शुरू होने वाले प्रश्न -> (साफ़, रुके, AI चाहिए वाले, AI के जवाब)"""
+    if imgdeck.is_image_deck(pdf):                  # तस्वीर वाली स्लाइड-PDF (प्रश्न-स्लाइड के बाद उत्तर-स्लाइड)
+        good, held = [], []
+        total = len(imgdeck._doc(pdf))
+        for p in keep:
+            g, h = imgdeck.extract_page(pdf, p, work, total)
+            good += g
+            for q in h:
+                if q.get("ans") is not None and any_ai():   # उत्तर मिला पर पढ़ाई कमज़ोर: तस्वीर से AI
+                    ai = [x for x in (from_ai(i, p) for i in ask_gemini(pdf, [p], work, gem_key, load_config().get("gemini_model", "gemini-flash-latest"))) if x]
+                    print(f"Gemini slide {p}", flush=True)
+                    m = ai[0] if len(ai) == 1 else next((x for x in ai if similar(x["q"], q["q"]) > 0.35), None)
+                    if m:
+                        good.append({**m, "ans": q["ans"], "exp": q["exp"] or m.get("exp", ""), "page": p})
+                        continue
+                held.append(q)
+        return good, held, {}, {}
     if apnatest.is_apnatest(pdf):                   # ApnaTest किताब: प्रश्न एक जगह, उत्तर आगे के पन्नों में
         good, held = [], []
         for p in keep:

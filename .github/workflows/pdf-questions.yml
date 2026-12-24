@@ -69,7 +69,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y tesseract-ocr tesseract-ocr-hin poppler-utils imagemagick
-          pip install pillow pymupdf
+          pip install pillow pymupdf numpy
           mkdir -p work/tessdata
           for l in hin eng; do curl -fsSL --retry 3 -o work/tessdata/$l.traineddata https://github.com/tesseract-ocr/tessdata_best/raw/main/$l.traineddata || rm -f work/tessdata/$l.traineddata; done
           [ -s work/tessdata/hin.traineddata ] && [ -s work/tessdata/eng.traineddata ] && echo "APNA_TESSDATA=$PWD/work/tessdata" >> "$GITHUB_ENV" || true
