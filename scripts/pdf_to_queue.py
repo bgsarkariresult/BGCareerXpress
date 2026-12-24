@@ -371,13 +371,33 @@ def groq_models(vision, cfg):
     return [n for n in dict.fromkeys(names) if n]
 
 
+GROQ_MAX_IMAGES = 3        # Groq का vision मॉडल एक अनुरोध में इतनी ही तस्वीर लेता है
+
+
+def image_chunks(parts, limit=GROQ_MAX_IMAGES):
+    """parts को ऐसे टुकड़ों में बाँटता है कि हर में <= limit तस्वीर हों; एक page के दोनों कॉलम साथ रहें।"""
+    texts = [x for x in parts if "image" not in x]
+    pages = {}
+    for n, x in enumerate(x for x in parts if "image" in x):
+        pages.setdefault(x.get("page", f"#{n}"), []).append(x)
+    chunks = [[]]
+    for images in pages.values():
+        if chunks[-1] and len(chunks[-1]) + len(images) > limit:
+            chunks.append([])
+        chunks[-1] += images
+    return [texts + c for c in chunks]
+
+
 def backup_json(parts, vision):
     """Gemini के बाद: Groq, फिर OpenRouter। दोनों विफल हों तो AiStop।"""
     cfg, errors = load_config(), []
-    if groq_key() and sum(1 for p in parts if "image" in p) <= 5:
+    if groq_key():
         models = groq_models(vision, cfg)
         try:
-            return chat_json("Groq", "https://api.groq.com/openai/v1/chat/completions", groq_key(), models, parts)
+            items = []
+            for chunk in image_chunks(parts):
+                items += chat_json("Groq", "https://api.groq.com/openai/v1/chat/completions", groq_key(), models, chunk)
+            return items
         except AiStop as e:
             errors.append(str(e))
     if or_key():
@@ -422,7 +442,7 @@ def ask_gemini(pdf, pages, work, key):
     parts = [{"text": PROMPT}]
     for p in pages:
         for img in page_images(pdf, p, work):
-            parts.append({"image": base64.b64encode(img).decode()})
+            parts.append({"image": base64.b64encode(img).decode(), "page": p})
     items = backup_json(parts, vision=True)
     save_json(cache, items)
     return items
