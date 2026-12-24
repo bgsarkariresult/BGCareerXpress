@@ -220,12 +220,11 @@ JSON array लौटाओ: [{"id": int, "explanation": str}]
 """
 
 
-def _add_explanations(questions, key, waits=(30, 60, 120, 0)):
+def _add_explanations(questions, key, model, waits=(30, 60, 120, 0)):
     """जिन प्रश्नों में व्याख्या नहीं है, उनकी Gemini से लिखवाएँ।"""
     todo = [q for q in questions if not q.get("exp")]
     if not todo or not key:
         return
-    model = load_config().get("gemini_model", "gemini-flash-latest")
     rows = [{"id": i, "question": q["q"], "options": q["opts"], "correct": q["opts"][q["ans"]]}
             for i, q in enumerate(todo)]
     body = json.dumps({"contents": [{"parts": [{"text": EXP_PROMPT + json.dumps(rows, ensure_ascii=False)}]}],
@@ -390,23 +389,30 @@ def backup_json(parts, vision):
     raise AiStop(" || ".join(errors) or "कोई backup AI key नहीं है")
 
 
-DEAD_KEYS = set()
+DEAD_KEYS = set()      # (model, key) जिनकी quota इस run में ख़त्म हो चुकी
+DEFAULT_GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"]
 
 
-def ask_gemini(pdf, pages, work, key, model):
+def gemini_models():
+    """config.json का "gemini_models" क्रम; एक मॉडल की सारी keys रुकें तो अगला मॉडल।"""
+    return load_config().get("gemini_models") or DEFAULT_GEMINI_MODELS
+
+
+def ask_gemini(pdf, pages, work, key):
     """पेज पढ़ना: Gemini की हर key बारी-बारी, फिर Groq, फिर OpenRouter।"""
     keys, errors = gemini_keys(), []
-    for i, k in enumerate(keys, 1):
-        if k in DEAD_KEYS:   # इस run में quota खत्म हो चुकी key पर समय नहीं गँवाना
-            errors.append(f"Gemini key #{i}: quota खत्म (इस run में छोड़ी)")
+    tries = [(m, i, k) for m in gemini_models() for i, k in enumerate(keys, 1)]
+    for n, (model, i, k) in enumerate(tries, 1):
+        if (model, k) in DEAD_KEYS:   # इस run में quota खत्म हो चुकी key पर समय नहीं गँवाना
+            errors.append(f"Gemini key #{i} {model}: quota खत्म (इस run में छोड़ी)")
             continue
         try:
-            return _ask_gemini(pdf, pages, work, k, model, waits=(5, 0) if i < len(keys) else (30, 60, 120, 0))
+            return _ask_gemini(pdf, pages, work, k, model, waits=(5, 0) if n < len(tries) else (30, 60, 120, 0))
         except AiStop as e:
-            errors.append(f"Gemini key #{i}: {str(e)[:150]}")
+            errors.append(f"Gemini key #{i} {model}: {str(e)[:150]}")
             print("⚠️", errors[-1], flush=True)
             if "429" in str(e):
-                DEAD_KEYS.add(k)
+                DEAD_KEYS.add((model, k))
     if not (groq_key() or or_key()):
         raise AiStop(" || ".join(errors) or "कोई AI key नहीं है")
     print("Gemini रुका -> Groq/OpenRouter", flush=True)
@@ -428,17 +434,18 @@ def add_explanations(questions, key=None):
     if not todo or not any_ai():
         return
     keys, errors = gemini_keys(), []
-    for i, k in enumerate(keys, 1):
-        if k in DEAD_KEYS:   # इस run में quota खत्म हो चुकी key पर समय नहीं गँवाना
-            errors.append(f"Gemini key #{i}: quota खत्म (इस run में छोड़ी)")
+    tries = [(m, i, k) for m in gemini_models() for i, k in enumerate(keys, 1)]
+    for n, (model, i, k) in enumerate(tries, 1):
+        if (model, k) in DEAD_KEYS:   # इस run में quota खत्म हो चुकी key पर समय नहीं गँवाना
+            errors.append(f"Gemini key #{i} {model}: quota खत्म (इस run में छोड़ी)")
             continue
         try:
-            return _add_explanations(questions, k, waits=(5, 0) if i < len(keys) else (30, 60, 120, 0))
+            return _add_explanations(questions, k, model, waits=(5, 0) if n < len(tries) else (30, 60, 120, 0))
         except AiStop as e:
-            errors.append(f"Gemini key #{i}: {str(e)[:150]}")
+            errors.append(f"Gemini key #{i} {model}: {str(e)[:150]}")
             print("⚠️", errors[-1], flush=True)
             if "429" in str(e):
-                DEAD_KEYS.add(k)
+                DEAD_KEYS.add((model, k))
     if not (groq_key() or or_key()):
         raise AiStop(" || ".join(errors) or "कोई AI key नहीं है")
     print("Gemini रुका -> Groq/OpenRouter", flush=True)
@@ -570,7 +577,7 @@ def extract(pdf, pages, keep, work, gem_key):
             good += g
             for q in h:
                 if q.get("ans") is not None and any_ai():   # उत्तर मिला पर पढ़ाई कमज़ोर: तस्वीर से AI
-                    ai = [x for x in (from_ai(i, p) for i in ask_gemini(pdf, [p], work, gem_key, load_config().get("gemini_model", "gemini-flash-latest"))) if x]
+                    ai = [x for x in (from_ai(i, p) for i in ask_gemini(pdf, [p], work, gem_key)) if x]
                     print(f"Gemini slide {p}", flush=True)
                     m = ai[0] if len(ai) == 1 else next((x for x in ai if similar(x["q"], q["q"]) > 0.35), None)
                     if m:
@@ -584,8 +591,7 @@ def extract(pdf, pages, keep, work, gem_key):
             g, h = apnatest.extract_page(pdf, p, work)
             good += g
             if h and any_ai():                      # सिर्फ़ जिन पन्नों पर शक वाले प्रश्न बचे, वहीं AI (तस्वीर से)
-                model = load_config().get("gemini_model", "gemini-flash-latest")
-                ai = [x for x in (from_ai(i, p) for i in ask_gemini(pdf, [p], work, gem_key, model)) if x]
+                ai = [x for x in (from_ai(i, p) for i in ask_gemini(pdf, [p], work, gem_key)) if x]
                 print(f"Gemini page {p} (शक वाले {len(h)})", flush=True)
                 for q in h:
                     m = next((x for x in ai if q["num"] and x["num"] == q["num"] and similar(x["q"], q["q"]) > 0.3), None) \
@@ -603,9 +609,8 @@ def extract(pdf, pages, keep, work, gem_key):
     want = {p: v for p, v in plan_ai(pages, texts, found).items() if p in keep}
     replies = {}
     if any_ai():
-        model = load_config().get("gemini_model", "gemini-flash-latest")
         for page, (send, _) in want.items():
-            replies[page] = ask_gemini(pdf, send, work, gem_key, model)
+            replies[page] = ask_gemini(pdf, send, work, gem_key)
             print(f"Gemini page {page}", flush=True)
     good, held = merge([q for q in found if q["page"] in keep], want, replies)
     return good, held, want, replies

@@ -79,7 +79,7 @@ browser से 25 MB तक की फ़ाइल ही upload होती �
 `YT_CLIENT`/`YT_TOKEN` की जगह अलग-अलग `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN` भी चलेंगे।
 
 ## सेटिंग्स — `config.json`
-`channel`, `countdown_seconds`, `pronounce`, `kokoro_speed`, `edge_voice`, `privacy`, `playlist_id`, `outro_text`, `tags`, `hashtags`।
+`gemini_models` (PDF वाले काम का मॉडल क्रम), `channel`, `countdown_seconds`, `pronounce`, `kokoro_speed`, `edge_voice`, `privacy`, `playlist_id`, `outro_text`, `tags`, `hashtags`।
 
 ## लोकल टेस्ट
 ```
@@ -153,3 +153,4 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 - 2026-12-23: ApnaTest वाली किताब (pdfs/1_…, 635 पन्ने; प्रश्न एक जगह, उत्तर/व्याख्या अध्याय के आगे के पन्नों में, text layer की मात्राएँ टूटी) के लिए `scripts/apnatest.py`: पन्नों के प्रकार (प्रश्न 232, उत्तर 398) और उत्तर-नक्शा (अध्याय, नंबर)->अक्षर text layer से; प्रश्न तस्वीर के दो कॉलम काटकर Tesseract (`tessdata_best` hin+eng, workflow में उतरता है) से; परीक्षा-टैग बक्सा सफ़ेद, प्रश्न-नंबर और साल (गिरा '1') text layer से सुधारे। जाँच (पन्ने 3, 52, 100, 200): 45 में 34 प्रश्न बिना AI के साफ़। जो शक वाले बचें, सिर्फ़ उन पन्नों पर Gemini (तस्वीर से प्रश्न-विकल्प), उत्तर हमेशा किताब के उत्तर-पन्नों से। `pdf_to_queue.extract` पहले APS-DV text layer, फिर ApnaTest पहचानता है। `apna-test.yml`, `book-look.yml` सिर्फ़ जाँच के लिए। व्याख्या अभी भी `add_explanations` (AI, सिर्फ़ text) से बनती है; किताब के उत्तर-पन्नों की व्याख्या सीधे लेना आगे का काम।
 - 2026-12-24: तस्वीर वाली स्लाइड-PDF (जैसे Jeet Rana Current Affairs: 193 स्लाइड, text नहीं) के लिए `scripts/imgdeck.py`: प्रश्न-स्लाइड ("Q- …", A) B) C) D)) के बाद की "Answer: B) …" स्लाइड से उत्तर और व्याख्या (उत्तर छपा हुआ है, हाथ का गोला नहीं पढ़ते); हाथ की नीली/हरी स्याही सफ़ेद करके OCR; उत्तर का अक्षर OCR में बिगड़ता है (B->8, D->0) इसलिए विकल्प के शब्द से मिलाकर चुनते हैं। प्रश्न '?' पर खत्म न हो या विकल्प टूटे हों तो उसी स्लाइड पर Gemini (उत्तर किताब का ही रहता है)। `pdf_to_queue.extract` में `is_image_deck` पहचान (चौड़े पन्ने + text नहीं)। लोकल जाँच (साधारण tessdata, पन्ने 10-60): 13 में 10 साफ़; Actions में `tessdata_best` से बेहतर होना चाहिए, असली PDF के साथ रन बाकी (PDF अभी रिपो में नहीं)। workflow में `numpy` जुड़ा।
 - 2026-12-24: Title Doctor जोड़ा।
+- 2026-12-24: Gemini मॉडल का नया क्रम: `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-3.6-flash`। PDF के काम में क्रम `config.json` के `gemini_models` में (पहले `gemini-flash-latest`), Title Doctor में `GEMINI_MODELS`। एक मॉडल सारी keys पर, फिर अगला। तस्वीर से हिंदी पढ़ने में lite की गुणवत्ता असली PDF पर अभी जाँची नहीं; कमज़ोर लगे तो `gemini-3.6-flash` को सबसे आगे रखें।
