@@ -1,6 +1,6 @@
 {
-  "__seq__": 1012,
-  "__last__": "2_RRB_General_Knowledge_Hindi.url",
+  "__seq__": 1013,
+  "__last__": "1_RRB_General_Knowledge_Hindi.url",
   "2_RRB_General_Knowledge_Hindi.url": {
     "hash": "771b225483441c1bc6a0a1fa6221237a5dfbc76d",
     "next": 41,
@@ -25,26 +25,9 @@
   },
   "1_RRB_General_Knowledge_Hindi.url": {
     "hash": "f50483f4fcad396599967f0bea897e766dc19eb4",
-    "next": 57,
-    "part": 4,
-    "carry": [
-      {
-        "num": 234,
-        "page": 56,
-        "q": "निम्नलिखित में से किस वर्ष में 'होम रूल लीग' की स्थापना हुई और उसे अभूतपूर्व सफलता मिली?",
-        "opts": [
-          "1919",
-          "1906",
-          "1909",
-          "1916"
-        ],
-        "ans": 3,
-        "exp": "",
-        "doubt": "",
-        "ai": true,
-        "exam": "NTPC UG 28 अगस्त 2025 · शिफ्ट 3"
-      }
-    ],
+    "next": 59,
+    "part": 5,
+    "carry": [],
     "total": 635
   }
 }
