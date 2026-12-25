@@ -1,4 +1,4 @@
-name: Auto Short (रोज़ 3 शॉर्ट्स)
+name: Auto Short (रोज़ 2 शॉर्ट्स)
 
 # पहले बने पब्लिक वीडियो के 1 सवाल से 1 Short। कोई नया AI नहीं। समय UTC में (IST = UTC + 5:30)।
 on:
@@ -31,7 +31,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
 
-      - name: स्टॉक भरा है? (7 दिन = 21 शॉर्ट्स; रोज़ ज़्यादा से ज़्यादा 5)
+      - name: स्टॉक भरा है? (7 दिन = 14 शॉर्ट्स; रोज़ ज़्यादा से ज़्यादा 2)
         id: stock
         run: python scripts/shorts_stock.py check
 
@@ -78,7 +78,7 @@ jobs:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-          YT_SCHEDULE_TIMES: "12:00,16:00,20:00"   # IST
+          YT_SCHEDULE_TIMES: "12:00,20:00"   # IST
         run: python scripts/upload_short.py work/short
 
       - name: इतिहास लिखो, स्टॉक कम हो तो अगली शॉर्ट माँगो

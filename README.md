@@ -116,7 +116,7 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 | `pdf-questions.yml` (PDF से प्रश्न) | रोज़ 4 बार (IST 04:47, 10:47, 14:47, 17:47) या हाथ से | `scripts/pdf_to_queue.py`: `pdfs/` से 25–30 प्रश्न → `queue/`; अधूरे `review/` में |
 | `auto-quiz.yml` (Auto Quiz) | रोज़ 4 बार, बाहरी ट्रिगर से (workflow में सिर्फ़ `workflow_dispatch` है, cron नहीं) या हाथ से | `queue/` की अगली फ़ाइल → वीडियो → YouTube; सफल पर `done/`, गलत format या 3 बार फ़ेल पर `failed/` |
 | `quiz-video.yml` | हाथ से | टेक्स्ट paste करके वीडियो (ऊपर "वीडियो कैसे बनाएँ") |
-| `auto-short.yml` | रोज़ 3 बार, बाहरी ट्रिगर से (cron नहीं) या हाथ से | पुराने public वीडियो के 1 सवाल से Short (नया AI नहीं); 7 दिन का स्टॉक, रोज़ ज़्यादा से ज़्यादा 5 बनती हैं |
+| `auto-short.yml` | बाहरी ट्रिगर से (cron नहीं) या हाथ से | पुराने public वीडियो के 1 सवाल से Short (नया AI नहीं); 7 दिन का स्टॉक (14), रोज़ ज़्यादा से ज़्यादा 2 बनती हैं |
 | `tg-quiz.yml` | बाहरी Worker वीडियो public होने के समय चलाता है | वीडियो के सवाल Telegram group में क्विज़ पोल |
 | `tg-backfill.yml` | हाथ से, एक बार | पुराने वीडियो के पोल (पहले `send=false` से जाँच) |
 | `static.yml` | push / हाथ से | GitHub Pages |
@@ -124,7 +124,7 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 ## YouTube slots (IST, `YT_SCHEDULE_TIMES`)
 
 - क्विज़ वीडियो: 08:00, 18:00 (`auto-quiz.yml`)
-- Shorts: 12:00, 16:00, 20:00 (`auto-short.yml`)
+- Shorts: 12:00, 20:00 (`auto-short.yml`)
 - वीडियो private अपलोड होकर slot पर public होता है; भरे slot `yt_slots/` में फ़ाइल बनकर रहते हैं।
 
 ## scripts/
@@ -164,3 +164,4 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 - 2026-12-24: Groq को एक अनुरोध में ज़्यादा से ज़्यादा 3 तस्वीर; ज़्यादा हों तो page पूरे रखकर कई अनुरोधों में (`Too many images provided` error)।
 - 2026-12-24: साप्ताहिक मैराथन (`marathon.yml`) और offline practice website (`practice/`) जोड़ी; दोनों `scripts/quiz_bank.py` से `done/` के प्रश्न लेते हैं।
 - 2026-12-24: website और मैराथन में दोहराए प्रश्न अब हटते नहीं, ⭐ Most Important के रूप में दिखते हैं।
+- 2026-12-25: Shorts रोज़ 2 (पब्लिश 12:00 और 20:00), 7 दिन का स्टॉक 14, रोज़ ज़्यादा से ज़्यादा 2।

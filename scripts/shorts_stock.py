@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Shorts का 7 दिन का स्टॉक: रोज़ 3 शॉर्ट्स (21 शेड्यूल), रोज़ ज़्यादा से ज़्यादा 5 बनती हैं।
+"""Shorts का 7 दिन का स्टॉक: रोज़ 2 शॉर्ट्स (14 शेड्यूल), रोज़ ज़्यादा से ज़्यादा 2 बनती हैं।
 
-  check    स्टॉक भरा हो (या आज 5 बन चुकी) तो  full=true  लिखता है
+  check    स्टॉक भरा हो (या आज 2 बन चुकी) तो  full=true  लिखता है
   record   अपलोड हुई शॉर्ट को इतिहास में लिखो; स्टॉक कम हो तो  more=true  लिखता है
 """
 import json
@@ -14,10 +14,10 @@ sys.path.insert(0, str(Path(__file__).parent))
 import yt_schedule  # noqa: E402
 from common import ROOT, load_json  # noqa: E402
 
-PER_DAY = 3
+PER_DAY = 2
 STOCK_DAYS = 7
 STOCK_SHORTS = PER_DAY * STOCK_DAYS
-DAILY_MAX = 5
+DAILY_MAX = 2
 HISTORY = ROOT / "shorts_history.json"
 yt_schedule.SLOT_DIR = ROOT / "yt_slots"
 
