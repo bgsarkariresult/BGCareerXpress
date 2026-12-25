@@ -147,7 +147,7 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 
 ## Title Doctor
 
-`title-doctor.yml` हर 3 घंटे: 24-72 घंटे पुराने, 50 से कम views वाले public वीडियो का title एक बार बदलता है, 48 घंटे बाद views की रिपोर्ट (200+ सफल)। रिकॉर्ड `title_state.json` में (BG Automation dashboard में दिखता है)। सिर्फ़ सुझाव चाहिए तो repo variable `TITLE_DOCTOR_MODE` = `dry`। `YT_TOKEN` में `youtube` permission चाहिए (`get_token.py`)।
+`title-doctor.yml` दिन में 4 बार: 24-72 घंटे पुराने, 50 से कम views वाले public वीडियो का title एक बार बदलता है, 48 घंटे बाद views की रिपोर्ट (200+ सफल)। रिकॉर्ड `title_state.json` में (BG Automation dashboard में दिखता है)। सिर्फ़ सुझाव चाहिए तो repo variable `TITLE_DOCTOR_MODE` = `dry`। `YT_TOKEN` में `youtube` permission चाहिए (`get_token.py`)।
 
 ## काम का इतिहास
 
@@ -166,3 +166,4 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 - 2026-12-24: website और मैराथन में दोहराए प्रश्न अब हटते नहीं, ⭐ Most Important के रूप में दिखते हैं।
 - 2026-12-25: Shorts रोज़ 2 (पब्लिश 12:00 और 20:00), 7 दिन का स्टॉक 14, रोज़ ज़्यादा से ज़्यादा 2।
 - 2026-12-25: Google OAuth consent screen के लिए `privacy.html` और `terms.html` जोड़े; `index.html` (home page) में ऐप का परिचय और दोनों के link।
+- 2026-12-25: Title Doctor अब दिन में 4 बार चलता है (IST 05:53, 11:53, 17:53, 23:53)।
