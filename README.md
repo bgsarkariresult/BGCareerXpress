@@ -165,3 +165,4 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 - 2026-12-24: साप्ताहिक मैराथन (`marathon.yml`) और offline practice website (`practice/`) जोड़ी; दोनों `scripts/quiz_bank.py` से `done/` के प्रश्न लेते हैं।
 - 2026-12-24: website और मैराथन में दोहराए प्रश्न अब हटते नहीं, ⭐ Most Important के रूप में दिखते हैं।
 - 2026-12-25: Shorts रोज़ 2 (पब्लिश 12:00 और 20:00), 7 दिन का स्टॉक 14, रोज़ ज़्यादा से ज़्यादा 2।
+- 2026-12-25: Google OAuth consent screen के लिए `privacy.html` और `terms.html` जोड़े; `index.html` (home page) में ऐप का परिचय और दोनों के link।
