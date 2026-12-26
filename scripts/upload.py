@@ -126,7 +126,8 @@ def run():
                         "categoryId": "27", "defaultLanguage": "hi", "defaultAudioLanguage": "hi"},
             "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": False}}
     # YT_SCHEDULE_TIMES set ho to video private upload hoti hai aur agle khali time par apne aap public
-    slot = yt_schedule.next_slot("quiz")
+    queue = os.environ.get("YT_QUEUE") or "quiz"      # "series" = सुबह 6 वाली सीरीज़ के अपने slot
+    slot = yt_schedule.next_slot(queue)
     shown = privacy
     if slot:
         body["status"]["privacyStatus"] = "private"
@@ -157,7 +158,7 @@ def run():
     url = f"https://youtu.be/{vid}"
     save_json(done_f, {"video_id": vid, "url": url, "privacy": "scheduled" if slot else privacy})
     if slot:
-        yt_schedule.mark_used("quiz", slot)
+        yt_schedule.mark_used(queue, slot)
     print("✅ अपलोड हो गया:", url, flush=True)
     try:  # Telegram क्वीज़ के लिए वीडियो + सवाल की सूची (पब्लिक होने पर tg-quiz.yml भेजेगा)
         from datetime import datetime, timezone

@@ -116,7 +116,8 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 | `pdf-questions.yml` (PDF से प्रश्न) | रोज़ 4 बार (IST 04:47, 10:47, 14:47, 17:47) या हाथ से | `scripts/pdf_to_queue.py`: `pdfs/` से 25–30 प्रश्न → `queue/`; अधूरे `review/` में |
 | `auto-quiz.yml` (Auto Quiz) | रोज़ 4 बार, बाहरी ट्रिगर से (workflow में सिर्फ़ `workflow_dispatch` है, cron नहीं) या हाथ से | `queue/` की अगली फ़ाइल → वीडियो → YouTube; सफल पर `done/`, गलत format या 3 बार फ़ेल पर `failed/` |
 | `quiz-video.yml` | हाथ से | टेक्स्ट paste करके वीडियो (ऊपर "वीडियो कैसे बनाएँ") |
-| `auto-short.yml` | बाहरी ट्रिगर से (cron नहीं) या हाथ से | पुराने public वीडियो के 1 सवाल से Short (नया AI नहीं); 7 दिन का स्टॉक (14), रोज़ ज़्यादा से ज़्यादा 2 बनती हैं |
+| `auto-short.yml` | बाहरी ट्रिगर से (cron नहीं) या हाथ से | पुराने public वीडियो के 1 सवाल से Short → **Buffer** (Instagram/Facebook/TikTok; YouTube पर नहीं)। secret `BUFFER_API_KEY` न हो तो कुछ नहीं बनता |
+| `series.yml` (रोज़ 6 बजे सीरीज़) | रोज़ 15:10 और 20:10 IST या हाथ से | `series/ntpc-ca/` का अगला पार्ट (50 प्रश्न) → अगले सुबह 6:00 public; हो चुका पार्ट `done/` में |
 | `tg-quiz.yml` | बाहरी Worker वीडियो public होने के समय चलाता है | वीडियो के सवाल Telegram group में क्विज़ पोल |
 | `tg-backfill.yml` | हाथ से, एक बार | पुराने वीडियो के पोल (पहले `send=false` से जाँच) |
 | `static.yml` | push / हाथ से | GitHub Pages |
@@ -124,12 +125,13 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 ## YouTube slots (IST, `YT_SCHEDULE_TIMES`)
 
 - क्विज़ वीडियो: 08:00, 18:00 (`auto-quiz.yml`)
-- Shorts: 12:00, 20:00 (`auto-short.yml`)
+- Shorts (Buffer): 12:00, 20:00 (`auto-short.yml`)
+- Current Affairs सीरीज़: 06:00 (`series.yml`)
 - वीडियो private अपलोड होकर slot पर public होता है; भरे slot `yt_slots/` में फ़ाइल बनकर रहते हैं।
 
 ## scripts/
 
-`pdf_to_queue.py`, `ocr_mcq.py` (PDF/OCR → प्रश्न), `parse_quiz.py`, `make_video.py`, `make_short.py`, `upload.py`, `upload_short.py`, `youtube_meta.py`, `thumbnail.py`, `auto_queue.py` (queue/done/failed), `quiz_stock.py`, `shorts_stock.py`, `yt_schedule.py`, `tg_quiz.py`, `tg_backfill.py`, `notify.py`, `common.py`। `tests/` में परीक्षण हैं।
+`pdf_to_queue.py`, `ocr_mcq.py` (PDF/OCR → प्रश्न), `parse_quiz.py`, `make_video.py`, `make_short.py`, `upload.py`, `upload_buffer.py`, `book_series.py` (साफ़ टेक्स्ट वाली PDF → पार्ट), `youtube_meta.py`, `thumbnail.py`, `auto_queue.py` (queue/done/failed), `quiz_stock.py`, `shorts_stock.py`, `yt_schedule.py`, `tg_quiz.py`, `tg_backfill.py`, `notify.py`, `common.py`। `tests/` में परीक्षण हैं।
 
 ## State फ़ाइलें (बॉट खुद बदलता है)
 
@@ -137,13 +139,17 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 
 ## Secrets (सिर्फ़ नाम)
 
-`YT_CLIENT`, `YT_TOKEN` (या `YT_CLIENT_ID`/`YT_CLIENT_SECRET`/`YT_REFRESH_TOKEN`), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TG_QUIZ_BOT_TOKEN`, `TG_QUIZ_CHAT_ID`, `GEMINI_API_KEY`, `GEMINI_API_KEY_2/3`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`
+`YT_CLIENT`, `YT_TOKEN` (या `YT_CLIENT_ID`/`YT_CLIENT_SECRET`/`YT_REFRESH_TOKEN`), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TG_QUIZ_BOT_TOKEN`, `TG_QUIZ_CHAT_ID`, `GEMINI_API_KEY`, `GEMINI_API_KEY_2/3`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `BUFFER_API_KEY`
 
 ## समस्या आए तो
 
 - `invalid_grant`: YouTube token एक्सपायर; नया `YT_TOKEN` बनाएँ।
 - Gemini/Groq limit पर PDF का काम रुके तो बाद में वही workflow फिर चलाएँ; हो चुके pages दोबारा नहीं जाते।
 - `review/` की फ़ाइलों के प्रश्न अधूरे हैं; हाथ से ठीक करके `queue/` में डालें।
+
+## रोज़ 6 बजे वाली सीरीज़
+
+`series/ntpc-ca/series.json` में title और प्रति पार्ट प्रश्न। 500 प्रश्न = 10 पार्ट। थंबनेल `assets/thumbs/ntpc_ca.jpg`, बॉक्स की जगह `config.json` → `fixed_thumbs`। नई PDF से पार्ट: `python scripts/book_series.py build book.pdf series/ntpc-ca` (सिर्फ़ "(a)…(d), ✔ उत्तर:, तथ्य:" वाले format के लिए; पुराने `done/` पार्ट पहले देख लें)।
 
 ## Title Doctor
 
@@ -167,3 +173,4 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 - 2026-12-25: Shorts रोज़ 2 (पब्लिश 12:00 और 20:00), 7 दिन का स्टॉक 14, रोज़ ज़्यादा से ज़्यादा 2।
 - 2026-12-25: Google OAuth consent screen के लिए `privacy.html` और `terms.html` जोड़े; `index.html` (home page) में ऐप का परिचय और दोनों के link।
 - 2026-12-25: Title Doctor अब दिन में 4 बार चलता है (IST 05:53, 11:53, 17:53, 23:53)।
+- 2026-12-26: रोज़ सुबह 6 बजे वाली Current Affairs Marathon सीरीज़ (`series.yml`, 10 पार्ट, अपना थंबनेल)। Shorts अब YouTube के बजाय Buffer पर (`upload_buffer.py`; असली Buffer key से अभी जाँचा नहीं)।

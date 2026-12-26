@@ -201,8 +201,20 @@ FIT = """() => document.querySelectorAll('[data-fit]').forEach(e => {
 })"""
 
 
+def fixed_html(spec, part):
+    """अपनी बनी हुई तस्वीर; सिर्फ़ खाली सफ़ेद बॉक्स में भाग का नंबर। spec = {"image", "box": [x, y, w, h]}"""
+    x, y, w, h = spec["box"]
+    bg = photo(ASSETS.parent / spec["image"], 0, 0, 1280, 720).replace("filter:saturate(1.25) contrast(1.08);", "")
+    num = box(x, y, w, h, f"font-size:{int(h * 1.05)}px;line-height:1;color:#a30f0f", str(part))
+    return (f'<style>{_fonts()}</style><div id="thumb" style="width:1280px;height:720px;position:relative;'
+            f'overflow:hidden;font-family:BT,sans-serif;font-weight:800">{bg}{num}</div>')
+
+
 def thumb_html(cfg, title, total):
     subject, part = split_title(title)
+    for key, spec in cfg.get("fixed_thumbs", {}).items():       # किताब के नाम में key हो तो वही तस्वीर
+        if key.lower() in book_name(title):
+            return fixed_html(spec, part)
     files = photos()
     design, i = pick(book_name(title), [is_wide(f) for f in files], int(cfg.get("thumb_design", 0)))
     data = {"subject": html.escape(subject), "part": part, "total": total, "channel": cfg["channel"],

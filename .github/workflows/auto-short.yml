@@ -1,6 +1,7 @@
-name: Auto Short (रोज़ 2 शॉर्ट्स)
+name: Auto Short (Buffer, रोज़ 2 शॉर्ट्स)
 
-# पहले बने पब्लिक वीडियो के 1 सवाल से 1 Short। कोई नया AI नहीं। समय UTC में (IST = UTC + 5:30)।
+# पहले बने पब्लिक वीडियो के 1 सवाल से 1 Short, Buffer से (YouTube पर नहीं)। BUFFER_API_KEY न हो तो कुछ नहीं बनता।
+# कोई नया AI नहीं। समय UTC में (IST = UTC + 5:30)।
 on:
   workflow_dispatch:
 
@@ -31,9 +32,17 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
 
-      - name: स्टॉक भरा है? (7 दिन = 14 शॉर्ट्स; रोज़ ज़्यादा से ज़्यादा 2)
+      - name: स्टॉक भरा है? (2 दिन = 4 शॉर्ट्स; रोज़ ज़्यादा से ज़्यादा 2)
         id: stock
-        run: python scripts/shorts_stock.py check
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+        run: |
+          if [ -z "$BUFFER_API_KEY" ]; then
+            echo "BUFFER_API_KEY नहीं डला, शॉर्ट नहीं बनेगी"
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python scripts/shorts_stock.py check
 
       - name: Install tools
         if: steps.stock.outputs.full != 'true'
@@ -69,17 +78,13 @@ jobs:
           done
           exit 1
 
-      - name: YouTube पर अपलोड
+      - name: Buffer से पोस्ट (schedule)
         id: up
         if: steps.stock.outputs.full != 'true' && hashFiles('work/short/meta.json') != ''
         env:
-          YT_CLIENT: ${{ secrets.YT_CLIENT }}
-          YT_TOKEN: ${{ secrets.YT_TOKEN }}
-          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
-          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           YT_SCHEDULE_TIMES: "12:00,20:00"   # IST
-        run: python scripts/upload_short.py work/short
+        run: python scripts/upload_buffer.py work/short
 
       - name: इतिहास लिखो, स्टॉक कम हो तो अगली शॉर्ट माँगो
         id: rec

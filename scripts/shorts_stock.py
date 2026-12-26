@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shorts का 7 दिन का स्टॉक: रोज़ 2 शॉर्ट्स (14 शेड्यूल), रोज़ ज़्यादा से ज़्यादा 2 बनती हैं।
+"""Shorts का 2 दिन का स्टॉक (Buffer): रोज़ 2 शॉर्ट्स (4 शेड्यूल), रोज़ ज़्यादा से ज़्यादा 2 बनती हैं।
 
   check    स्टॉक भरा हो (या आज 2 बन चुकी) तो  full=true  लिखता है
   record   अपलोड हुई शॉर्ट को इतिहास में लिखो; स्टॉक कम हो तो  more=true  लिखता है
@@ -15,7 +15,7 @@ import yt_schedule  # noqa: E402
 from common import ROOT, load_json  # noqa: E402
 
 PER_DAY = 2
-STOCK_DAYS = 7
+STOCK_DAYS = 2      # Buffer में हर channel पर सीमित scheduled post ही रह सकती हैं
 STOCK_SHORTS = PER_DAY * STOCK_DAYS
 DAILY_MAX = 2
 HISTORY = ROOT / "shorts_history.json"
@@ -36,7 +36,7 @@ def used():
 def queued(now=None):
     now = now or datetime.now(yt_schedule.IST)
     stamp = now.astimezone(yt_schedule.timezone.utc).strftime(yt_schedule.STAMP)
-    return sum(1 for f in yt_schedule.SLOT_DIR.glob("short_*") if f.name.split("_", 1)[1] > stamp)
+    return sum(1 for f in yt_schedule.SLOT_DIR.glob("buffer_*") if f.name.split("_", 1)[1] > stamp)
 
 
 def made_today(now=None):
