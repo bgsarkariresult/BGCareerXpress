@@ -64,6 +64,23 @@ def in_playlist(yt, pid, vid):
     return bool(yt.playlistItems().list(part="id", playlistId=pid, videoId=vid, maxResults=1).execute().get("items"))
 
 
+def add_video(yt, pid, vid, wait=10):
+    """YouTube कभी-कभी (नई playlist पर) 409 देता है जबकि वीडियो जुड़ा नहीं होता: जाँचकर दोबारा कोशिश।"""
+    for attempt in range(4):
+        try:
+            yt.playlistItems().insert(part="snippet", body={"snippet": {"playlistId": pid,
+                                      "resourceId": {"kind": "youtube#video", "videoId": vid}}}).execute()
+            return
+        except Exception as e:  # noqa: BLE001
+            if "alreadyExists" not in str(e) and "SERVICE_UNAVAILABLE" not in str(e):
+                raise
+            if in_playlist(yt, pid, vid):      # सचमुच पहले से जुड़ा है
+                return
+            if attempt == 3:
+                raise
+            time.sleep(wait * (attempt + 1))
+
+
 def find_or_create_playlist(yt, title, privacy="public"):
     """इसी नाम की playlist हो तो उसका id, नहीं तो नई बनाओ।"""
     page = None
@@ -106,12 +123,7 @@ def add_to_playlists(yt, cfg, meta, vid, privacy):
         if meta.get("playlist"):
             ids.append(find_or_create_playlist(yt, meta["playlist"]))   # playlist हमेशा public, वरना चैनल पर नहीं दिखती
         for pid in filter(None, ids):
-            try:
-                yt.playlistItems().insert(part="snippet", body={"snippet": {"playlistId": pid,
-                                          "resourceId": {"kind": "youtube#video", "videoId": vid}}}).execute()
-            except Exception as e:  # noqa: BLE001
-                if "alreadyExists" not in str(e) or not in_playlist(yt, pid, vid):    # पहले से जुड़ा हो तो ठीक है
-                    raise
+            add_video(yt, pid, vid)
             print("📂 playlist में है: https://youtube.com/playlist?list=" + pid)
     except Exception as e:  # noqa: BLE001
         print("प्लेलिस्ट में नहीं जुड़ा:", e)

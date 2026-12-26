@@ -175,3 +175,4 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 - 2026-12-25: Title Doctor अब दिन में 4 बार चलता है (IST 05:53, 11:53, 17:53, 23:53)।
 - 2026-12-26: रोज़ सुबह 6 बजे वाली Current Affairs Marathon सीरीज़ (`series.yml`, 10 पार्ट, अपना थंबनेल)। Shorts अब YouTube के बजाय Buffer पर (`upload_buffer.py`; असली Buffer key से अभी जाँचा नहीं)।
 - 2026-12-26: `upload.py` में playlist जोड़ते समय `409 alreadyExists` आने पर अब पहले जाँच होती है कि वीडियो जुड़ा या नहीं, और न जुड़ा हो तो कुल 4 बार तक कोशिश होती है।
+- 2026-12-26: Playlists unlisted बन रही थीं (चैनल पर नहीं दिखती थीं) और वीडियो जोड़ते समय 409 आता था। अब नई playlist public बनती है, 409 पर जाँचकर दोबारा कोशिश होती है। पुरानी ठीक करने के लिए **Actions → Playlist जाँच** (`playlist.yml`, `scripts/playlist_fix.py`): `check` सिर्फ़ दिखाता है, `fix` public करके छूटे वीडियो जोड़ता है।
