@@ -61,7 +61,12 @@ def credentials():
 
 
 def in_playlist(yt, pid, vid):
-    return bool(yt.playlistItems().list(part="id", playlistId=pid, videoId=vid, maxResults=1).execute().get("items"))
+    try:
+        return bool(yt.playlistItems().list(part="id", playlistId=pid, videoId=vid, maxResults=1).execute().get("items"))
+    except Exception as e:  # noqa: BLE001  अभी-अभी बनी playlist कुछ सेकंड "नहीं मिली" रहती है
+        if "playlistNotFound" in str(e) or "cannot be found" in str(e):
+            return False
+        raise
 
 
 def add_video(yt, pid, vid, wait=10):
@@ -72,7 +77,7 @@ def add_video(yt, pid, vid, wait=10):
                                       "resourceId": {"kind": "youtube#video", "videoId": vid}}}).execute()
             return
         except Exception as e:  # noqa: BLE001
-            if "alreadyExists" not in str(e) and "SERVICE_UNAVAILABLE" not in str(e):
+            if not any(w in str(e) for w in ("alreadyExists", "SERVICE_UNAVAILABLE", "playlistNotFound", "cannot be found")):
                 raise
             if in_playlist(yt, pid, vid):      # सचमुच पहले से जुड़ा है
                 return

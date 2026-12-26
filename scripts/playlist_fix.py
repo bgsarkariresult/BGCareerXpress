@@ -83,6 +83,10 @@ def book_playlist(cfg, yt_title, ids):
     same = [n for n in ids if n.split(" | ")[0] == yt_title.split(" | ")[0]]
     if len(same) == 1:                              # वही किताब, पुराने title वाले भाग
         return same[0]
+    for key in ("General Knowledge Hindi", "GK GS Marathon"):     # title बाद में बदला गया हो
+        hit = [n for n in ids if key in n and key in yt_title]
+        if len(hit) == 1:
+            return hit[0]
     if "विज्ञान" in yt_title:                       # इस title में किताब का नाम नहीं, done/ की फ़ाइल से लो
         for f in sorted((ROOT / "done").glob("*Railway_Science*.txt"), reverse=True):
             title = parse(f.read_text(encoding="utf-8-sig"))[0]
