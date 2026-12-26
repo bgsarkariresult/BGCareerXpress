@@ -106,7 +106,13 @@ def add_to_playlists(yt, cfg, meta, vid, privacy):
         if meta.get("playlist"):
             ids.append(find_or_create_playlist(yt, meta["playlist"]))   # playlist हमेशा public, वरना चैनल पर नहीं दिखती
         for pid in filter(None, ids):
-            add_to_playlist(yt, pid, vid)
+            try:
+                yt.playlistItems().insert(part="snippet", body={"snippet": {"playlistId": pid,
+                                          "resourceId": {"kind": "youtube#video", "videoId": vid}}}).execute()
+            except Exception as e:  # noqa: BLE001
+                if "alreadyExists" not in str(e) or not in_playlist(yt, pid, vid):    # पहले से जुड़ा हो तो ठीक है
+                    raise
+            print("📂 playlist में है: https://youtube.com/playlist?list=" + pid)
     except Exception as e:  # noqa: BLE001
         print("प्लेलिस्ट में नहीं जुड़ा:", e)
         hint = ("\nYT_TOKEN में playlist की अनुमति (scope youtube या youtube.force-ssl) नहीं है, token दोबारा बनाना होगा।"
