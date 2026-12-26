@@ -60,7 +60,11 @@ def credentials():
                        scopes=scopes)
 
 
-def find_or_create_playlist(yt, title, privacy):
+def in_playlist(yt, pid, vid):
+    return bool(yt.playlistItems().list(part="id", playlistId=pid, videoId=vid, maxResults=1).execute().get("items"))
+
+
+def find_or_create_playlist(yt, title, privacy="public"):
     """इसी नाम की playlist हो तो उसका id, नहीं तो नई बनाओ।"""
     page = None
     while True:
@@ -100,7 +104,7 @@ def add_to_playlists(yt, cfg, meta, vid, privacy):
     try:
         ids = [cfg.get("playlist_id")]
         if meta.get("playlist"):
-            ids.append(find_or_create_playlist(yt, meta["playlist"], privacy))
+            ids.append(find_or_create_playlist(yt, meta["playlist"]))   # playlist हमेशा public, वरना चैनल पर नहीं दिखती
         for pid in filter(None, ids):
             add_to_playlist(yt, pid, vid)
     except Exception as e:  # noqa: BLE001
