@@ -75,6 +75,26 @@ def find_or_create_playlist(yt, title, privacy):
     return yt.playlists().insert(part="snippet,status", body=body).execute()["id"]
 
 
+def add_to_playlist(yt, pid, vid, tries=4):
+    """409 आने पर जाँचो कि वीडियो जुड़ा या नहीं; न जुड़ा हो तो थोड़ा रुककर दोबारा कोशिश करो।"""
+    body = {"snippet": {"playlistId": pid, "resourceId": {"kind": "youtube#video", "videoId": vid}}}
+    for attempt in range(1, tries + 1):
+        try:
+            yt.playlistItems().insert(part="snippet", body=body).execute()
+            return
+        except Exception as e:  # noqa: BLE001
+            if getattr(getattr(e, "resp", None), "status", None) != 409:
+                raise
+            try:
+                if yt.playlistItems().list(part="id", playlistId=pid, videoId=vid).execute().get("items"):
+                    return
+            except Exception as check:  # noqa: BLE001  नई playlist पर जाँच भी फ़ेल हो सकती है
+                print("playlist जाँच नहीं हुई:", check)
+            if attempt == tries:
+                raise
+            time.sleep(5 * attempt)
+
+
 def add_to_playlists(yt, cfg, meta, vid, privacy):
     """किताब वाली playlist और config की playlist_id में जोड़ो। न जुड़े तो वीडियो अपलोड फिर भी पूरा माना जाता है।"""
     try:
@@ -82,8 +102,7 @@ def add_to_playlists(yt, cfg, meta, vid, privacy):
         if meta.get("playlist"):
             ids.append(find_or_create_playlist(yt, meta["playlist"], privacy))
         for pid in filter(None, ids):
-            yt.playlistItems().insert(part="snippet", body={"snippet": {"playlistId": pid,
-                                      "resourceId": {"kind": "youtube#video", "videoId": vid}}}).execute()
+            add_to_playlist(yt, pid, vid)
     except Exception as e:  # noqa: BLE001
         print("प्लेलिस्ट में नहीं जुड़ा:", e)
         hint = ("\nYT_TOKEN में playlist की अनुमति (scope youtube या youtube.force-ssl) नहीं है, token दोबारा बनाना होगा।"

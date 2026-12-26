@@ -174,3 +174,4 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 - 2026-12-25: Google OAuth consent screen के लिए `privacy.html` और `terms.html` जोड़े; `index.html` (home page) में ऐप का परिचय और दोनों के link।
 - 2026-12-25: Title Doctor अब दिन में 4 बार चलता है (IST 05:53, 11:53, 17:53, 23:53)।
 - 2026-12-26: रोज़ सुबह 6 बजे वाली Current Affairs Marathon सीरीज़ (`series.yml`, 10 पार्ट, अपना थंबनेल)। Shorts अब YouTube के बजाय Buffer पर (`upload_buffer.py`; असली Buffer key से अभी जाँचा नहीं)।
+- 2026-12-26: `upload.py` में playlist जोड़ते समय `409 alreadyExists` आने पर अब पहले जाँच होती है कि वीडियो जुड़ा या नहीं, और न जुड़ा हो तो कुल 4 बार तक कोशिश होती है।
