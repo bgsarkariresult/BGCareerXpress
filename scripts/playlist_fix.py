@@ -62,7 +62,7 @@ def main(mode):
         sys.exit(f"{len(failed)} वीडियो नहीं जुड़े: {failed}")
 
 
-def uploads(yt, limit=100):
+def uploads(yt, limit=160):
     """चैनल के अपने नए अपलोड (Shorts छोड़कर), पुराना पहले: playlist में भाग क्रम से लगें।"""
     ch = yt.channels().list(part="contentDetails", mine=True).execute()["items"][0]
     out = []
