@@ -153,7 +153,7 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 
 ## Title Doctor
 
-`title-doctor.yml` दिन में 4 बार: 24-72 घंटे पुराने, 50 से कम views वाले public वीडियो का title एक बार बदलता है, 48 घंटे बाद views की रिपोर्ट (200+ सफल)। रिकॉर्ड `title_state.json` में (BG Automation dashboard में दिखता है)। सिर्फ़ सुझाव चाहिए तो repo variable `TITLE_DOCTOR_MODE` = `dry`। `YT_TOKEN` में `youtube` permission चाहिए (`get_token.py`)।
+`title-doctor.yml` दिन में 4 बार: 24-72 घंटे पुराने, 50 से कम views वाले public वीडियो का title एक बार बदलता है, 48 घंटे बाद views की रिपोर्ट (200+ सफल)। 7 दिन बाद भी 200 से कम views हों तो title एक बार और बदलता है। रिकॉर्ड `title_state.json` में (BG Automation dashboard में दिखता है)। सिर्फ़ सुझाव चाहिए तो repo variable `TITLE_DOCTOR_MODE` = `dry`। `YT_TOKEN` में `youtube` permission चाहिए (`get_token.py`)।
 
 ## काम का इतिहास
 
@@ -177,3 +177,4 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 - 2026-12-26: `upload.py` में playlist जोड़ते समय `409 alreadyExists` आने पर अब पहले जाँच होती है कि वीडियो जुड़ा या नहीं, और न जुड़ा हो तो कुल 4 बार तक कोशिश होती है।
 - 2026-12-26: Playlists unlisted बन रही थीं (चैनल पर नहीं दिखती थीं) और वीडियो जोड़ते समय 409 आता था। अब नई playlist public बनती है, 409 पर जाँचकर दोबारा कोशिश होती है। पुरानी ठीक करने के लिए **Actions → Playlist जाँच** (`playlist.yml`, `scripts/playlist_fix.py`): `check` सिर्फ़ दिखाता है, `fix` public करके छूटे वीडियो जोड़ता है।
 - 2026-12-27: रोज़ YouTube token जाँच जोड़ी (`yt-check.yml`)।
+- 2026-12-27: Title Doctor में 7 दिन वाली जाँच जोड़ी (200 से कम views)। हर नए public वीडियो पर सवाल वाला comment (`ai-agent` रेपो का `comment_bot.py`, इसी workflow में; बंद करने को repo variable `COMMENT_BOT` = `off`)। comment तभी चलेगा जब token में `youtube.force-ssl` हो (`get_token.py` से नया token)। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।

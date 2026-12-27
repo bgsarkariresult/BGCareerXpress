@@ -1,7 +1,7 @@
 """
 Title Doctor
 ============
-24 घंटे बाद जिस public वीडियो पर 50 से कम views हों, उसका title एक बार बदलता है,
+24 घंटे बाद जिस public वीडियो पर 50 से कम views हों, उसका title एक बार बदलता है (7 दिन बाद भी 200 से कम हों तो एक बार और),
 और बदलने के 48 घंटे बाद views जाँचता है (200+ = सफल)।
 
 TITLE_DOCTOR_MODE:
@@ -29,7 +29,10 @@ MANAGE_SCOPES = {
 LOW_VIEWS = 50
 GOOD_VIEWS = 200
 MIN_AGE = timedelta(hours=24)
-MAX_AGE = timedelta(hours=72)  # इससे पुराने वीडियो को नहीं छेड़ते
+MAX_AGE = timedelta(hours=72)
+WEEK = timedelta(days=7)  # 7 दिन बाद एक और मौका
+WEEK_END = timedelta(days=10)  # इससे पुराने वीडियो को कभी नहीं छेड़ते
+WEEK_VIEWS = 200
 FOLLOW_UP = timedelta(hours=48)
 MAX_PER_RUN = 5
 
@@ -105,11 +108,18 @@ def youtube_client():
 
 
 def recent_videos(youtube):
-    """चैनल के आख़िरी 50 uploads (Shorts और long दोनों)।"""
+    """चैनल के आख़िरी 200 uploads तक (7 दिन वाली जाँच के लिए पुराने भी चाहिए)।"""
     channel = youtube.channels().list(part="contentDetails", mine=True).execute()
     playlist = channel["items"][0]["contentDetails"]["relatedPlaylists"]["uploads"]
-    page = youtube.playlistItems().list(part="contentDetails", playlistId=playlist, maxResults=50).execute()
-    ids = [i["contentDetails"]["videoId"] for i in page.get("items", [])]
+    ids, token = [], None
+    for _ in range(4):
+        extra = {"pageToken": token} if token else {}
+        page = youtube.playlistItems().list(part="contentDetails", playlistId=playlist,
+                                            maxResults=50, **extra).execute()
+        ids += [i["contentDetails"]["videoId"] for i in page.get("items", [])]
+        token = page.get("nextPageToken")
+        if not token:
+            break
     return fetch(youtube, ids)
 
 
@@ -128,18 +138,27 @@ def views_of(video):
     return None if count is None else int(count)
 
 
+def week_old(video, now):
+    return WEEK <= now - parse_time(video["snippet"]["publishedAt"]) < WEEK_END
+
+
 def needs_new_title(video, state, now, mode):
     record = state.get(video["id"])
+    week = week_old(video, now)
     # dry में एक बार सुझाया हुआ दोबारा न भेजें; auto में उस पर अमल हो सकता है
-    if record and not (mode == "auto" and record["status"] == "suggested"):
+    pending = mode == "auto" and record and record["status"] == "suggested"
+    if record and not pending and not (week and not record.get("week") and record["status"] != "suggested"):
         return False
     if video["status"].get("privacyStatus") != "public":
         return False
     if video["snippet"].get("liveBroadcastContent", "none") != "none":
         return False
     views = views_of(video)
-    age = now - parse_time(video["snippet"]["publishedAt"])
-    return views is not None and views < LOW_VIEWS and MIN_AGE <= age < MAX_AGE
+    if views is None:
+        return False
+    if week:
+        return views < WEEK_VIEWS
+    return views < LOW_VIEWS and MIN_AGE <= now - parse_time(video["snippet"]["publishedAt"]) < MAX_AGE
 
 
 def clean_title(raw, old):
@@ -263,11 +282,16 @@ def run(youtube, now, mode, make_title=new_title):
     for video in low[:MAX_PER_RUN]:
         vid, old = video["id"], video["snippet"]["title"]
         record = state.get(vid)
-        title = (record or {}).get("new_title") or make_title(video["snippet"])
+        pending = record and record["status"] == "suggested"
+        title = record["new_title"] if pending else make_title(video["snippet"])
         if not title:
             continue
         views = views_of(video)
-        entry = {"old_title": old, "new_title": title, "views_before": views}
+        first = not record or pending
+        entry = {"old_title": old if first else record["old_title"], "new_title": title,
+                 "views_before": views if first else record["views_before"]}
+        if week_old(video, now):
+            entry["week"] = True
         if mode == "auto":
             change_title(youtube, video, title)
             entry.update(status="changed", changed_at=now.isoformat())
