@@ -206,7 +206,7 @@ jobs:
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           YT_SCHEDULE_TIMES: "06:00"   # IST
           YT_QUEUE: series
-          NO_TG_QUIZ: "1"
+          
         run: |
           PRIVACY=$(python -c "import json;print(json.load(open('config.json',encoding='utf-8')).get('auto_privacy','unlisted'))")
           python scripts/upload.py "$WORK" --privacy "$PRIVACY"
