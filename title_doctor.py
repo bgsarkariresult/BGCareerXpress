@@ -1,7 +1,7 @@
 """
 Title Doctor
 ============
-24 घंटे बाद जिस public वीडियो पर 50 से कम views हों, उसका title एक बार बदलता है (7 दिन बाद भी 200 से कम हों तो एक बार और),
+24 घंटे बाद जिस public वीडियो पर 50 से कम views हों, उसका title एक बार बदलता है (7-14 दिन के बीच वाले रविवार को भी 200 से कम हों तो एक बार और),
 और बदलने के 48 घंटे बाद views जाँचता है (200+ = सफल)।
 
 TITLE_DOCTOR_MODE:
@@ -31,7 +31,7 @@ GOOD_VIEWS = 200
 MIN_AGE = timedelta(hours=24)
 MAX_AGE = timedelta(hours=72)
 WEEK = timedelta(days=7)  # 7 दिन बाद एक और मौका
-WEEK_END = timedelta(days=10)  # इससे पुराने वीडियो को कभी नहीं छेड़ते
+WEEK_END = timedelta(days=14)  # इससे पुराने वीडियो को कभी नहीं छेड़ते
 WEEK_VIEWS = 200
 FOLLOW_UP = timedelta(hours=48)
 MAX_PER_RUN = 5
@@ -142,6 +142,11 @@ def week_old(video, now):
     return WEEK <= now - parse_time(video["snippet"]["publishedAt"]) < WEEK_END
 
 
+def is_sunday(now):
+    """7 दिन वाला बदलाव सिर्फ़ रविवार (IST) को।"""
+    return (now + timedelta(hours=5, minutes=30)).weekday() == 6
+
+
 def needs_new_title(video, state, now, mode):
     record = state.get(video["id"])
     week = week_old(video, now)
@@ -157,7 +162,7 @@ def needs_new_title(video, state, now, mode):
     if views is None:
         return False
     if week:
-        return views < WEEK_VIEWS
+        return is_sunday(now) and views < WEEK_VIEWS
     return views < LOW_VIEWS and MIN_AGE <= now - parse_time(video["snippet"]["publishedAt"]) < MAX_AGE
 
 
