@@ -1,0 +1,29 @@
+name: YouTube Token Check
+
+on:
+  schedule:
+    - cron: "41 19 * * *"   # IST 01:11
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: bgsarkariresult/ai-agent
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests
+      - run: python yt_check.py
+        env:
+          YT_TOKEN: ${{ secrets.YT_TOKEN }}
+          YT_CLIENT: ${{ secrets.YT_CLIENT }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
