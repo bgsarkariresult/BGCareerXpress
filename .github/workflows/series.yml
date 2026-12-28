@@ -1,11 +1,12 @@
-name: रोज़ 6 बजे सीरीज़
+name: रोज़ 2 शिफ्ट सीरीज़
 
-# series/ntpc-ca/ का अगला पार्ट बनाकर अगले सुबह 6:00 (IST) पर public करता है। AI नहीं लगता।
-# दिन में दो बार चलता है (पहली बार चूके तो दूसरी); 2 पार्ट पहले से तैयार हों तो कुछ नहीं बनता।
+# series/ntpc-ca/ का अगला पार्ट बनाकर अगले खाली समय 6:00 या 16:00 (IST) पर public करता है। AI नहीं लगता।
+# दिन में तीन बार चलता है (एक बार में एक पार्ट); 4 पार्ट पहले से तैयार हों तो कुछ नहीं बनता।
 on:
   schedule:
     - cron: "40 9 * * *"    # 15:10 IST
     - cron: "40 14 * * *"   # 20:10 IST
+    - cron: "40 17 * * *"   # 23:10 IST
   push:
     branches: ["main"]
     paths: ["series/**/series.json", ".github/workflows/series.yml"]
@@ -204,7 +205,7 @@ jobs:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-          YT_SCHEDULE_TIMES: "06:00"   # IST
+          YT_SCHEDULE_TIMES: "06:00,16:00"   # IST
           YT_QUEUE: series
           
         run: |

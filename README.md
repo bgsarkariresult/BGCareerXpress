@@ -117,7 +117,7 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 | `auto-quiz.yml` (Auto Quiz) | रोज़ 4 बार, बाहरी ट्रिगर से (workflow में सिर्फ़ `workflow_dispatch` है, cron नहीं) या हाथ से | `queue/` की अगली फ़ाइल → वीडियो → YouTube; सफल पर `done/`, गलत format या 3 बार फ़ेल पर `failed/` |
 | `quiz-video.yml` | हाथ से | टेक्स्ट paste करके वीडियो (ऊपर "वीडियो कैसे बनाएँ") |
 | `auto-short.yml` | बाहरी ट्रिगर से (cron नहीं) या हाथ से | पुराने public वीडियो के 1 सवाल से Short → **Buffer** (Instagram/Facebook/TikTok; YouTube पर नहीं)। secret `BUFFER_API_KEY` न हो तो कुछ नहीं बनता |
-| `series.yml` (रोज़ 6 बजे सीरीज़) | रोज़ 15:10 और 20:10 IST या हाथ से | `series/ntpc-ca/` का अगला पार्ट (50 प्रश्न) → अगले सुबह 6:00 public; हो चुका पार्ट `done/` में |
+| `series.yml` (रोज़ 2 शिफ्ट सीरीज़) | रोज़ 15:10, 20:10, 23:10 IST या हाथ से | `series/ntpc-ca/` का अगला पार्ट (25 प्रश्न) → अगले खाली समय 6:00 या 16:00 पर public; हो चुका पार्ट `done/` में |
 | `tg-quiz.yml` | बाहरी Worker वीडियो public होने के समय चलाता है | वीडियो के सवाल Telegram group में क्विज़ पोल |
 | `tg-backfill.yml` | हाथ से, एक बार | पुराने वीडियो के पोल (पहले `send=false` से जाँच) |
 | `static.yml` | push / हाथ से | GitHub Pages |
@@ -126,7 +126,7 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 
 - क्विज़ वीडियो: 08:00, 18:00 (`auto-quiz.yml`)
 - Shorts (Buffer): 12:00, 20:00 (`auto-short.yml`)
-- Current Affairs सीरीज़: 06:00 (`series.yml`)
+- Current Affairs सीरीज़: 06:00 और 16:00 (`series.yml`)
 - वीडियो private अपलोड होकर slot पर public होता है; भरे slot `yt_slots/` में फ़ाइल बनकर रहते हैं।
 
 ## scripts/
@@ -147,9 +147,9 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 - Gemini/Groq limit पर PDF का काम रुके तो बाद में वही workflow फिर चलाएँ; हो चुके pages दोबारा नहीं जाते।
 - `review/` की फ़ाइलों के प्रश्न अधूरे हैं; हाथ से ठीक करके `queue/` में डालें।
 
-## रोज़ 6 बजे वाली सीरीज़
+## रोज़ 2 शिफ्ट वाली सीरीज़
 
-`series/ntpc-ca/series.json` में title और प्रति पार्ट प्रश्न। 500 प्रश्न = 10 पार्ट। थंबनेल `assets/thumbs/ntpc_ca.jpg`, बॉक्स की जगह `config.json` → `fixed_thumbs`। नई PDF से पार्ट: `python scripts/book_series.py build book.pdf series/ntpc-ca` (सिर्फ़ "(a)…(d), ✔ उत्तर:, तथ्य:" वाले format के लिए; पुराने `done/` पार्ट पहले देख लें)।
+`series/ntpc-ca/series.json` में title और प्रति पार्ट प्रश्न। भाग 1-2 में 50-50 प्रश्न थे; भाग 3-18 में 25-25 (कुल 500)। थंबनेल `assets/thumbs/ntpc_ca.jpg`, बॉक्स की जगह `config.json` → `fixed_thumbs`। नई PDF से पार्ट: `python scripts/book_series.py build book.pdf series/ntpc-ca` (सिर्फ़ "(a)…(d), ✔ उत्तर:, तथ्य:" वाले format के लिए; पुराने `done/` पार्ट पहले देख लें)।
 
 ## Title Doctor
 
@@ -179,3 +179,4 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 - 2026-12-27: रोज़ YouTube token जाँच जोड़ी (`yt-check.yml`)।
 - 2026-12-27: Title Doctor में 7 दिन वाली जाँच जोड़ी (200 से कम views)। हर नए public वीडियो पर सवाल वाला comment (`ai-agent` रेपो का `comment_bot.py`, इसी workflow में; बंद करने को repo variable `COMMENT_BOT` = `off`)। comment तभी चलेगा जब token में `youtube.force-ssl` हो (`get_token.py` से नया token)। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।
 - 2026-12-27: Title Doctor का 7 दिन वाला बदलाव अब सिर्फ़ रविवार (IST) को; 1, 24, 48 घंटे वाले पहले जैसे। नकली तारीखों से टेस्ट।
+- 2026-12-28: Current Affairs सीरीज़ अब दो शिफ्ट में (06:00 और 16:00 IST), हर वीडियो में 25 प्रश्न; बचे पार्ट भाग 3-18 में बाँटे।
