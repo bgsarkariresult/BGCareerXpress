@@ -2,7 +2,7 @@
 """साफ़ टेक्स्ट वाली PDF (प्रश्न, 4 विकल्प, "✔ उत्तर:", "तथ्य:") -> series/<नाम>/part-NN.txt, बिना AI।
 
   build PDF FOLDER        पूरी किताब को पार्ट में बाँटो (एक बार; pip install pymupdf)
-  pick FOLDER             अगला पार्ट चुनो (workflow के लिए); 4 वीडियो तैयार हों तो कुछ नहीं
+  pick FOLDER             अगला पार्ट चुनो (workflow के लिए); सुबह के 2 वीडियो तैयार हों तो कुछ नहीं
   done FILE               अपलोड हो चुका पार्ट done/ में
 """
 import json
@@ -19,7 +19,7 @@ from parse_quiz import parse, job_key  # noqa: E402
 import yt_schedule  # noqa: E402
 import notify  # noqa: E402
 
-STOCK = 4          # इतने पार्ट पहले से schedule रहें (2 दिन)
+STOCK = 2          # इतने पार्ट पहले से schedule रहें
 MATRA = re.compile(r" (?=[\u0901-\u0903\u093a-\u094d])")   # "वाहन ों" -> "वाहनों"
 OPT = re.compile(r"\(([abcd])\)\s*")
 
@@ -77,7 +77,7 @@ def build(pdf, folder):
 
 
 def queued(now=None):
-    """आगे के कितने पार्ट schedule हो चुके हैं।"""
+    """आगे के कितने दिन के पार्ट schedule हो चुके हैं।"""
     stamp = (now or datetime.now(yt_schedule.IST)).astimezone(yt_schedule.timezone.utc).strftime(yt_schedule.STAMP)
     return sum(1 for f in (ROOT / "yt_slots").glob("series_*") if f.name.split("_", 1)[1] > stamp)
 
@@ -108,7 +108,7 @@ def done(name):
     shutil.move(str(p), str(p.parent / "done" / p.name))
     left = len(list(p.parent.glob("part-*.txt")))
     if left <= 2:
-        notify.send(f"⚠️ रोज़ वाली सीरीज़ में सिर्फ़ {left} पार्ट बचे हैं। अगली PDF डालें।")
+        notify.send(f"⚠️ 6 बजे वाली सीरीज़ में सिर्फ़ {left} पार्ट बचे हैं। अगली PDF डालें।")
 
 
 if __name__ == "__main__":
