@@ -34,12 +34,22 @@ jobs:
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: |
           python - <<'PY'
-          import os, sys
+          import os, sys, time
           sys.path.insert(0, "scripts")
           import upload
           from googleapiclient.discovery import build
           yt = build("youtube", "v3", credentials=upload.credentials())
           vid = os.environ["VIDEO_ID"]
-          yt.videos().update(part="status", body={"id": vid, "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False}}).execute()
-          print(yt.videos().list(part="status", id=vid).execute()["items"][0]["status"])
+          def status():
+              return yt.videos().list(part="status", id=vid).execute()["items"][0]["status"]
+          def set_privacy(p):
+              yt.videos().update(part="status", body={"id": vid, "status": {"privacyStatus": p, "selfDeclaredMadeForKids": False}}).execute()
+          # private -> private में publishAt रह जाता है, इसलिए पहले unlisted
+          if status().get("publishAt"):
+              set_privacy("unlisted")
+          set_privacy("private")
+          time.sleep(20)
+          print("RESULT", status())
+          if status().get("publishAt"):
+              raise SystemExit("❌ public होने का समय नहीं हटा")
           PY
