@@ -117,8 +117,8 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 | `auto-quiz.yml` (Auto Quiz) | रोज़ 4 बार, बाहरी ट्रिगर से (workflow में सिर्फ़ `workflow_dispatch` है, cron नहीं) या हाथ से | `queue/` की अगली फ़ाइल → वीडियो → YouTube; सफल पर `done/`, गलत format या 3 बार फ़ेल पर `failed/` |
 | `quiz-video.yml` | हाथ से | टेक्स्ट paste करके वीडियो (ऊपर "वीडियो कैसे बनाएँ") |
 | `auto-short.yml` | बाहरी ट्रिगर से (cron नहीं) या हाथ से | पुराने public वीडियो के 1 सवाल से Short → **Buffer** (Instagram/Facebook/TikTok; YouTube पर नहीं)। secret `BUFFER_API_KEY` न हो तो कुछ नहीं बनता |
-| `series.yml` (रोज़ 6 बजे सीरीज़) | रोज़ 15:10 और 20:10 IST या हाथ से | `series/ntpc-ca/` का अगला पार्ट (50 प्रश्न) → अगले सुबह 6:00 public; हो चुका पार्ट `done/` में; Telegram पर आधे प्रश्न 08:00 और आधे 14:00 (`TG_SPLIT`) |
-| `tg-quiz.yml` | बाहरी Worker वीडियो public होने के समय चलाता है | वीडियो के सवाल Telegram group में क्विज़ पोल |
+| `series.yml` (रोज़ 6 बजे सीरीज़) | रोज़ 15:10 और 20:10 IST या हाथ से | `series/ntpc-ca/` का अगला पार्ट (50 प्रश्न) → अगले सुबह 6:00 public; हो चुका पार्ट `done/` में; Telegram पर आधे प्रश्न 07:15 और आधे 14:00 (`TG_SPLIT`) |
+| `tg-quiz.yml` | बाहरी Worker वीडियो public होने के समय; और 07:15 IST पर cron | वीडियो के सवाल Telegram group में क्विज़ पोल |
 | `tg-backfill.yml` | हाथ से, एक बार | पुराने वीडियो के पोल (पहले `send=false` से जाँच) |
 | `static.yml` | push / हाथ से | GitHub Pages |
 
@@ -182,3 +182,4 @@ python scripts/make_video.py --work work/test --text-file quiz.txt --voice kokor
 - 2026-12-27: Title Doctor में 7 दिन वाली जाँच जोड़ी (200 से कम views)। हर नए public वीडियो पर सवाल वाला comment (`ai-agent` रेपो का `comment_bot.py`, इसी workflow में; बंद करने को repo variable `COMMENT_BOT` = `off`)। comment तभी चलेगा जब token में `youtube.force-ssl` हो (`get_token.py` से नया token)। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।
 - 2026-12-27: Title Doctor का 7 दिन वाला बदलाव अब सिर्फ़ रविवार (IST) को; 1, 24, 48 घंटे वाले पहले जैसे। नकली तारीखों से टेस्ट।
 - 2026-12-28: सीरीज़ upload के बाद `tg_queue.json` commit में नहीं था, इसलिए हालत सेव फ़ेल होती थी और भाग 3 दो बार upload हुआ; ठीक किया। भाग 3 की दूसरी कॉपी private की। सीरीज़ के Telegram प्रश्न अब 25 + 25 (08:00, 14:00); भाग 1-2 के छूटे प्रश्न सूची में जोड़े। `yt-private.yml` जोड़ा।
+- 2026-12-28: करंट अफेयर्स के Telegram प्रश्नों का पहला समय 08:00 से 07:15 किया; `tg-quiz.yml` में 07:15 का cron जोड़ा (cron वाली run में पुराने वीडियो के पोल नहीं जाते)।

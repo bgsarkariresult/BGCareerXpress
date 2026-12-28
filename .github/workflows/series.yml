@@ -206,7 +206,7 @@ jobs:
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           YT_SCHEDULE_TIMES: "06:00"   # IST
           YT_QUEUE: series
-          TG_SPLIT: "08:00,14:00"   # Telegram पर आधे-आधे प्रश्न, IST
+          TG_SPLIT: "07:15,14:00"   # Telegram पर आधे-आधे प्रश्न, IST
           
         run: |
           PRIVACY=$(python -c "import json;print(json.load(open('config.json',encoding='utf-8')).get('auto_privacy','unlisted'))")
