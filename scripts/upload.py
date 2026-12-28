@@ -210,7 +210,8 @@ def run():
         from datetime import datetime, timezone
         if not os.environ.get("NO_TG_QUIZ"):      # मैराथन के 100 पोल group में न भरें
             tg_quiz.add(url, m["title"], slot.astimezone(timezone.utc) if slot else datetime.now(timezone.utc),
-                        load_json(work / "parsed.json")["questions"])
+                        load_json(work / "parsed.json")["questions"],
+                        split=os.environ.get("TG_SPLIT", ""))
     except Exception as e:  # noqa: BLE001  इससे अपलोड कभी न रुके
         print("tg_queue में नहीं जुड़ा:", e)
     notify.edit(mid, f"⬆️ अपलोड पूरा\n{notify.bar(100, 100)}%")

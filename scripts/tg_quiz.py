@@ -33,14 +33,36 @@ def save(items):
     FILE.write_text(json.dumps(items[-40:], ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def add(url, title, publish_at, questions):
-    """upload.py से: publish_at = UTC datetime (शेड्यूल न हो तो अभी)।"""
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def split_times(publish_at, times):
+    """"08:00,14:00" (IST) -> publish_at के बाद के उतने ही UTC समय, क्रम से।"""
+    out, after = [], publish_at
+    for text in times.split(","):
+        h, m = map(int, text.strip().split(":"))
+        t = after.astimezone(IST).replace(hour=h, minute=m, second=0, microsecond=0)
+        if t <= after:
+            t += timedelta(days=1)
+        out.append(t.astimezone(timezone.utc))
+        after = t
+    return out
+
+
+def add(url, title, publish_at, questions, split=""):
+    """upload.py से: publish_at = UTC datetime (शेड्यूल न हो तो अभी)।
+    split = "08:00,14:00" हो तो सवाल उतने बराबर हिस्सों में, उन समयों (IST) पर जाते हैं।"""
     items = load()
     if any(i["url"] == url for i in items):
         return
-    items.append({"url": url, "title": title, "publish_at": publish_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                  "sent": False,
-                  "questions": [{k: q.get(k, "") for k in ("n", "head", "q", "opts", "ans", "exp")} for q in questions]})
+    qs = [{k: q.get(k, "") for k in ("n", "head", "q", "opts", "ans", "exp")} for q in questions]
+    times = split_times(publish_at, split) if split else [publish_at]
+    size = -(-len(qs) // len(times)) or 1
+    for k, when in enumerate(times):
+        chunk = qs[k * size:(k + 1) * size]
+        if chunk:
+            items.append({"url": url, "title": title, "publish_at": when.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                          "sent": False, "start": k * size + 1, "questions": chunk})
     save(items)
 
 
@@ -90,12 +112,12 @@ def is_public(url):
         return False
 
 
-def answers_text(qs):
+def answers_text(qs, start=1):
     """सारे सवालों के उत्तर + पूरी व्याख्या (पोल में व्याख्या 200 अक्षर तक ही आती है) -> 4000 अक्षर तक के टुकड़े"""
     if not any(q.get("exp") for q in qs):
         return []
     parts, cur = [], "📝 उत्तर और व्याख्या\n"
-    for n, q in enumerate(qs, 1):
+    for n, q in enumerate(qs, start):
         line = f"\n{n}. ({'abcd'[int(q['ans'])]}) {' '.join(str(q['opts'][int(q['ans'])]).split())}"
         if q.get("exp"):
             line += f"\n💡 {' '.join(str(q['exp']).split())}"
@@ -108,25 +130,25 @@ def answers_text(qs):
     return parts
 
 
-def send_answers(qs, url):
-    for text in answers_text(qs):
+def send_answers(qs, url, start=1):
+    for text in answers_text(qs, start):
         api("sendMessage", {"text": text, "disable_web_page_preview": "true"})
         time.sleep(1.5)
 
 
 def send_video(item):
-    qs = item["questions"]
-    api("sendMessage", {"text": f"🎬 {item['title']}\n▶️ {item['url']}\n\n👇 इसी वीडियो के {len(qs)} सवाल, नीचे क्वीज़ में हल करें",
+    qs, start = item["questions"], item.get("start", 1)
+    api("sendMessage", {"text": f"🎬 {item['title']}\n▶️ {item['url']}\n\n👇 इसी वीडियो के सवाल {start} से {start + len(qs) - 1}, नीचे क्वीज़ में हल करें",
                         "disable_web_page_preview": "false"})
     ok = 0
-    for n, q in enumerate(qs, 1):
+    for n, q in enumerate(qs, start):
         res = api("sendPoll", poll_params(q, n))
         if res and res.get("ok"):
             ok += 1
         else:
             print(f"सवाल {n} पोल नहीं बना")
         time.sleep(GAP)
-    send_answers(qs, item["url"])
+    send_answers(qs, item["url"], start)
     api("sendMessage", {"text": f"✅ {ok}/{len(qs)} सवाल भेजे गए। वीडियो: {item['url']}", "disable_web_page_preview": "true"})
     return ok
 
