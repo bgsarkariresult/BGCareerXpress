@@ -20,7 +20,8 @@ LETTERS = [("a", "A", "क"), ("b", "B", "ख"), ("c", "C", "ग"), ("d", "D", "
 ANS_RE = re.compile(r"(?:सही\s*उत्तर|सही\s*जवाब|उत्तर|जवाब|Correct\s*Answer|Answer|Ans)\s*(?:[:：]|[\-–](?=[\s(]))", re.I)
 EXP_RE = re.compile(r"(?:व्याख्या|स्पष्टीकरण|Explanation|Solution|हल)\s*[:：\-–]", re.I)
 Q_RE = re.compile(r"(?:प्रश्न|सवाल|Question|Q)\s*[:：\-–]", re.I)
-NUM_RE = re.compile(r"(?<![\d.,/])(\d{1,3})\s*[.)।]\s*(?!\d)")
+# 4 अंक वाले प्रश्न नंबर भी (1000+), पर साल (1900-2099) को नंबर न मानें
+NUM_RE = re.compile(r"(?<![\d.,/])(\d{1,3}|(?!19|20)\d{4})\s*[.)।]\s*(?!\d)")
 OPTWORD_RE = re.compile(r"(?:विकल्प|Options?)\s*[:：\-–]?\s*$", re.I)
 
 
