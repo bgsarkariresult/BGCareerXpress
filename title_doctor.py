@@ -284,7 +284,11 @@ def run(youtube, now, mode, make_title=new_title):
     state = load_state()
     follow_up(youtube, state, now)
     low = [v for v in recent_videos(youtube) if needs_new_title(v, state, now, mode)]
-    for video in low[:MAX_PER_RUN]:
+    count = 0
+    for video in low:
+        if count >= MAX_PER_RUN:
+            break
+        count += 1
         vid, old = video["id"], video["snippet"]["title"]
         record = state.get(vid)
         pending = record and record["status"] == "suggested"
@@ -298,7 +302,14 @@ def run(youtube, now, mode, make_title=new_title):
         if week_old(video, now):
             entry["week"] = True
         if mode == "auto":
-            change_title(youtube, video, title)
+            try:
+                change_title(youtube, video, title)
+            except Exception as e:  # noqa: BLE001
+                if "TEST_AND_COMPARE" not in str(e):
+                    raise
+                print("⏭️ Test & Compare चल रहा है, title नहीं बदला:", video["id"])
+                count -= 1   # इसकी जगह अगला वीडियो
+                continue
             entry.update(status="changed", changed_at=now.isoformat())
             head = "✏️ Title बदल दिया"
         else:
