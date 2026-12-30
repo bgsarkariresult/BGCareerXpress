@@ -234,29 +234,37 @@
     "old_title": "निम्नलिखित में से किस धातु का उपयोग अमोनिया संश्लेषण के लिए हैबर प्रक्… #Shorts",
     "new_title": "अमोनिया संश्लेषण की हैबर प्रक्रिया में किस धातु का उपयोग? #Shorts",
     "views_before": 0,
-    "status": "changed",
-    "changed_at": "2026-12-28T06:58:06.580851+00:00"
+    "status": "checked",
+    "changed_at": "2026-12-28T06:58:06.580851+00:00",
+    "checked_at": "2026-12-30T19:43:48.545203+00:00",
+    "views_after": 0
   },
   "Bhy3qbo4tsM": {
     "old_title": "साप्ताहिक मैराथन क्लास | 100 महत्वपूर्ण प्रश्न | 27-12-2026 | RRB NTPC महत्वपूर्ण प्रश्न",
     "new_title": "RRB NTPC मैराथन क्लास: 100 महत्वपूर्ण प्रश्न (27-12-2026)",
     "views_before": 1,
-    "status": "changed",
-    "changed_at": "2026-12-28T06:58:06.580851+00:00"
+    "status": "checked",
+    "changed_at": "2026-12-28T06:58:06.580851+00:00",
+    "checked_at": "2026-12-30T19:43:48.545203+00:00",
+    "views_after": 2
   },
   "sWA4psaiSp8": {
     "old_title": "RRB General Knowledge Hindi | Railway Foundation Course | part 8",
     "new_title": "RRB General Knowledge Hindi | Railway Foundation Course Part 8",
     "views_before": 0,
-    "status": "changed",
-    "changed_at": "2026-12-28T06:58:06.580851+00:00"
+    "status": "checked",
+    "changed_at": "2026-12-28T06:58:06.580851+00:00",
+    "checked_at": "2026-12-30T19:43:48.545203+00:00",
+    "views_after": 0
   },
   "yGxLO7Lc6qM": {
     "old_title": "RRB NTPC 2026 | UG + Graduate Level | Current Affairs Marathon | Part 1",
     "new_title": "RRB NTPC 2026 Current Affairs Marathon UG & Graduate Level Part 1",
     "views_before": 2,
-    "status": "changed",
-    "changed_at": "2026-12-28T06:58:06.580851+00:00"
+    "status": "checked",
+    "changed_at": "2026-12-28T06:58:06.580851+00:00",
+    "checked_at": "2026-12-30T19:43:48.545203+00:00",
+    "views_after": 2
   },
   "gU_rZLBo1YU": {
     "old_title": "पार्श्वनाथ जो एक क्षत्रिय और बनारस के राजा अश्व्सेन का पुत्र था, वह ..… #Shorts",
@@ -348,5 +356,19 @@
     "views_before": 0,
     "status": "changed",
     "changed_at": "2026-12-30T06:50:31.901404+00:00"
+  },
+  "1VI6HqrjQP8": {
+    "old_title": "उस बौद्ध ग्रन्थ का नाम बताइए, जिनमें भिक्षुओं के लिए नियमों का उल्लेख… #Shorts",
+    "new_title": "बौद्ध ग्रन्थ जिसमें भिक्षुओं के लिए नियमों का उल्लेख है #Shorts",
+    "views_before": 0,
+    "status": "changed",
+    "changed_at": "2026-12-30T19:43:48.545203+00:00"
+  },
+  "DdL4WUzc1Zs": {
+    "old_title": "RRB NTPC GK GS Marathon 2026 | NTPC GK GS + Static GK One Shot & Expected Questions | PART 6",
+    "new_title": "RRB NTPC 2026 GK GS Marathon | Static GK Expected Questions Part 6",
+    "views_before": 1,
+    "status": "changed",
+    "changed_at": "2026-12-30T19:43:48.545203+00:00"
   }
 }
