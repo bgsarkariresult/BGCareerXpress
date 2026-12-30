@@ -225,8 +225,10 @@
     "old_title": "वेदों का इनमें से कौन सा अंग जटिल शब्दों के अर्थ एवं व्याख्या के लिए प… #Shorts",
     "new_title": "वेदों के जटिल शब्दों के अर्थ एवं व्याख्या वाला अंग #Shorts",
     "views_before": 0,
-    "status": "changed",
-    "changed_at": "2026-12-27T22:28:31.586470+00:00"
+    "status": "checked",
+    "changed_at": "2026-12-27T22:28:31.586470+00:00",
+    "checked_at": "2026-12-30T06:50:31.901404+00:00",
+    "views_after": 0
   },
   "cC7ISy7kkno": {
     "old_title": "निम्नलिखित में से किस धातु का उपयोग अमोनिया संश्लेषण के लिए हैबर प्रक्… #Shorts",
@@ -318,5 +320,33 @@
     "views_before": 0,
     "status": "changed",
     "changed_at": "2026-12-29T20:10:03.295724+00:00"
+  },
+  "z3NCWpmStKo": {
+    "old_title": "पादप कोशिकाएं अपने अंदर _____ की मात्रा में परिवर्तन करके अपनी आकृति ब… #Shorts",
+    "new_title": "पादप कोशिकाएं किसकी मात्रा बदलकर अपनी आकृति बदलती हैं? #Shorts",
+    "views_before": 0,
+    "status": "changed",
+    "changed_at": "2026-12-30T06:50:31.901404+00:00"
+  },
+  "5wRTds9A4BQ": {
+    "old_title": "RRB General Knowledge Hindi | Railway Foundation Course | part 10",
+    "new_title": "RRB General Knowledge Hindi | Railway Foundation Course Part 10",
+    "views_before": 0,
+    "status": "changed",
+    "changed_at": "2026-12-30T06:50:31.901404+00:00"
+  },
+  "sfKXfSTuGvw": {
+    "old_title": "RRB NTPC 2026 | UG + Graduate Level | Current Affairs Marathon | Part 3",
+    "new_title": "RRB NTPC 2026 | Current Affairs Marathon Part 3 | UG & Graduate Level",
+    "views_before": 0,
+    "status": "changed",
+    "changed_at": "2026-12-30T06:50:31.901404+00:00"
+  },
+  "YdDmIq6vSlY": {
+    "old_title": "RRB NTPC 2026 | UG + Graduate Level | Current Affairs Marathon | Part 3",
+    "new_title": "RRB NTPC 2026 | Current Affairs Marathon Part 3 | UG & Graduate Level Quiz",
+    "views_before": 0,
+    "status": "changed",
+    "changed_at": "2026-12-30T06:50:31.901404+00:00"
   }
 }
