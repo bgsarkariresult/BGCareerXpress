@@ -297,22 +297,28 @@
     "old_title": "निम्नलिखित में से कौन-सा लचीला और अनुकूलनशील बहुलक प्रायः औद्योगिक ब्र… #Shorts",
     "new_title": "कौन-सा लचीला और अनुकूलनशील बहुलक औद्योगिक ब्रश और टूथब्रश में पाया जाता है? #Shorts",
     "views_before": 0,
-    "status": "changed",
-    "changed_at": "2026-12-29T07:25:00.603201+00:00"
+    "status": "checked",
+    "changed_at": "2026-12-29T07:25:00.603201+00:00",
+    "checked_at": "2026-12-31T19:59:09.155437+00:00",
+    "views_after": 0
   },
   "s5KELkWfikk": {
     "old_title": "RRB General Knowledge Hindi | Railway Foundation Course | part 9",
     "new_title": "RRB General Knowledge Hindi | Railway Foundation Course Part 9",
     "views_before": 0,
-    "status": "changed",
-    "changed_at": "2026-12-29T07:25:00.603201+00:00"
+    "status": "checked",
+    "changed_at": "2026-12-29T07:25:00.603201+00:00",
+    "checked_at": "2026-12-31T19:59:09.155437+00:00",
+    "views_after": 0
   },
   "TJ6WjxC24Po": {
     "old_title": "RRB NTPC 2026 | UG + Graduate Level | Current Affairs Marathon | Part 2",
     "new_title": "RRB NTPC 2026 | Current Affairs Marathon | Part 2",
     "views_before": 2,
-    "status": "changed",
-    "changed_at": "2026-12-29T07:25:00.603201+00:00"
+    "status": "checked",
+    "changed_at": "2026-12-29T07:25:00.603201+00:00",
+    "checked_at": "2026-12-31T19:59:09.155437+00:00",
+    "views_after": 2
   },
   "grWxcItri9U": {
     "old_title": "निम्नलिखित में से कौन-सा कथन सर्वोत्तम ढंग से यह व्यक्त करता है कि RNA… #Shorts",
@@ -397,5 +403,12 @@
     "views_before": 0,
     "status": "changed",
     "changed_at": "2026-12-31T06:51:02.107294+00:00"
+  },
+  "_3wmcCFB-Oc": {
+    "old_title": "RRB NTPC GK GS Marathon 2026 | NTPC GK GS + Static GK One Shot & Expected Questions | PART 7",
+    "new_title": "RRB NTPC GK GS Marathon 2026 | Static GK Expected Questions Part 7",
+    "views_before": 0,
+    "status": "changed",
+    "changed_at": "2026-12-31T19:59:09.155437+00:00"
   }
 }
