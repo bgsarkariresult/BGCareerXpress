@@ -387,15 +387,19 @@
     "old_title": "उस बौद्ध ग्रन्थ का नाम बताइए, जिनमें भिक्षुओं के लिए नियमों का उल्लेख… #Shorts",
     "new_title": "बौद्ध ग्रन्थ जिसमें भिक्षुओं के लिए नियमों का उल्लेख है #Shorts",
     "views_before": 0,
-    "status": "changed",
-    "changed_at": "2026-12-30T19:43:48.545203+00:00"
+    "status": "checked",
+    "changed_at": "2026-12-30T19:43:48.545203+00:00",
+    "checked_at": "2027-01-01T20:04:04.311718+00:00",
+    "views_after": 0
   },
   "DdL4WUzc1Zs": {
     "old_title": "RRB NTPC GK GS Marathon 2026 | NTPC GK GS + Static GK One Shot & Expected Questions | PART 6",
     "new_title": "RRB NTPC 2026 GK GS Marathon | Static GK Expected Questions Part 6",
     "views_before": 1,
-    "status": "changed",
-    "changed_at": "2026-12-30T19:43:48.545203+00:00"
+    "status": "checked",
+    "changed_at": "2026-12-30T19:43:48.545203+00:00",
+    "checked_at": "2027-01-01T20:04:04.311718+00:00",
+    "views_after": 1
   },
   "q0gK7VgLmJU": {
     "old_title": "निम्नलिखित में से कौन भक्ति आंदोलन के प्रसिद्ध कवि-संत थे, जो दोहों की… #Shorts",
@@ -438,5 +442,12 @@
     "views_before": 0,
     "status": "changed",
     "changed_at": "2027-01-01T07:15:35.546041+00:00"
+  },
+  "oKpZJ5diJ5A": {
+    "old_title": "RRB NTPC GK GS Marathon 2026 | NTPC GK GS + Static GK One Shot & Expected Questions | PART 8",
+    "new_title": "RRB NTPC GK GS Marathon 2026 | Static GK Expected Questions Part 8",
+    "views_before": 0,
+    "status": "changed",
+    "changed_at": "2027-01-01T20:04:04.311718+00:00"
   }
 }
